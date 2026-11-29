@@ -30,7 +30,6 @@ class Model:
     five_prime_utr: list[Span]
     three_prime_utr: list[Span]
     score: float
-    seed: bool
 
 
 def subtract_intervals(spans: list[Span], removals: list[Span]) -> list[Span]:
@@ -131,7 +130,6 @@ def chain_to_model(
         five,
         three,
         chain.score,
-        chain.seed_count > 0,
     )
 
 
@@ -149,7 +147,6 @@ def transcript_to_model(transcript: Transcript, genome: dict[str, np.ndarray]) -
         five,
         three,
         0.0,
-        True,
     )
 
 
@@ -268,14 +265,15 @@ def group_models(
             group = [model.seqid, model.strand, start, end, [model]]
             active.append(group)
             novel_groups.append(group)
-    seed_index: dict[tuple[str, int], tuple[list[int], list[tuple[int, int, str]]]] = {}
+    seed_by_loc: dict[tuple[str, str], list[tuple[int, int, str]]] = {}
     for gid, seed_models in groups.items():
         seqid = seed_models[0].seqid
         strand = seed_models[0].strand
         start = min(model.exons[0][0] for model in seed_models)
         end = max(model.exons[-1][1] for model in seed_models)
-        seed_index.setdefault((seqid, strand), []).append((start, end, gid))
-    for key, values in seed_index.items():
+        seed_by_loc.setdefault((seqid, strand), []).append((start, end, gid))
+    seed_index: dict[tuple[str, str], tuple[list[int], list[tuple[int, int, str]]]] = {}
+    for key, values in seed_by_loc.items():
         values.sort()
         seed_index[key] = ([value[0] for value in values], values)
     novel_index = 1

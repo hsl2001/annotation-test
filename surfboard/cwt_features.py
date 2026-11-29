@@ -248,17 +248,6 @@ class CwtFeatureBank:
             offset += size
         return result
 
-    def gather_groups(self, groups, orientation):
-        codes = self.codes if orientation == 0 else self.reverse_codes
-        cwt = self._gather_groups(codes, groups)
-        result = []
-        for group, features in zip(groups, cwt):
-            full = np.zeros((len(group), self.channels), dtype=np.float32)
-            full[:, : self.cwt_channels] = features
-            full[:, self.cwt_channels :] = _nucleotide_channels(codes, group)
-            result.append(full)
-        return result
-
     def gather(self, positions, strands):
         positions = coordinates(positions)
         strands = np.asarray(strands)

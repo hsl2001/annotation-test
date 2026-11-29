@@ -24,6 +24,7 @@ from surfboard.sites import (
     collect_occurrences,
     extract_seed_sites,
     scan_start_stop,
+    seed_gene_intervals,
 )
 
 
@@ -70,6 +71,7 @@ def run(args: argparse.Namespace) -> None:
             raise ValueError(f"seed seqid {transcript.seqid!r} is absent from FASTA")
     seed_sites, _, single_exon, seed_models = extract_seed_sites(transcripts, genome)
     motif_keys = {(site.motif, site.strand, site.role) for site in seed_sites}
+    seed_intervals = seed_gene_intervals(transcripts)
     occurrences = collect_occurrences(genome, motif_keys, seed_sites)
     banks = {
         seqid: CwtFeatureBank(codes, radius=args.ss_radius)
@@ -82,6 +84,7 @@ def run(args: argparse.Namespace) -> None:
         args.k,
         args.k_cov,
         args.random_seed,
+        seed_intervals,
     )
     starts, stops = scan_start_stop(genome, candidates, args.st_radius, seed_models)
     loci = build_loci(transcripts, candidates, args.st_radius, args.max_gene_size)
@@ -115,7 +118,7 @@ def run(args: argparse.Namespace) -> None:
     if args.target:
         from accuracy import main as accuracy_main
 
-        accuracy_main(["-r", args.target, "-q", args.output])
+        accuracy_main(["-r", args.target, "-q", args.output, "--protein-coding-only"])
 
 
 def main(argv: list[str] | None = None) -> int:

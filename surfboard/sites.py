@@ -8,7 +8,7 @@ from numba import njit
 from sklearn.cluster import KMeans
 
 from surfboard.cwt import CwtFeatureBank
-from surfboard.gff3 import Transcript
+from surfboard.gff3 import Transcript, merge
 from surfboard.seq import codon_positions, to_genomic_interval, to_tx_interval, tx_codes
 
 DONOR = 0
@@ -21,12 +21,9 @@ STOPS = ((3, 0, 0), (3, 0, 2), (3, 2, 0))
 class SeedSite:
     seqid: str
     tx_start: int
-    plus_start: int
     strand: int
     role: int
     motif: int
-    gene_id: str
-    transcript_id: str
 
 
 @dataclass
@@ -55,7 +52,6 @@ class CodonSite:
     tx_start: int
     plus_start: int
     strand: int
-    codon: int
     seed: bool
 
 
@@ -102,19 +98,13 @@ def extract_seed_sites(
                     (DONOR, donor_start, donor_motif),
                     (ACCEPTOR, acceptor_start, acceptor_motif),
                 ):
-                    plus_start = to_genomic_interval(
-                        tx_start, tx_start + 1, strand, length
-                    )[0]
                     seed_sites.append(
                         SeedSite(
                             transcript.seqid,
                             tx_start,
-                            plus_start,
                             strand,
                             role,
                             motif,
-                            transcript.gid,
-                            transcript.tid,
                         )
                     )
                     seed_site_set.add((transcript.seqid, tx_start, strand, role, motif))
@@ -181,6 +171,32 @@ def seed_position_index(
     }
 
 
+def seed_gene_intervals(
+    transcripts: list[Transcript],
+) -> dict[tuple[str, int], list[tuple[int, int]]]:
+    grouped: dict[tuple[str, int], list[tuple[int, int]]] = {}
+    for transcript in transcripts:
+        spans = transcript.spans.get("exon") or transcript.spans.get("CDS")
+        if not spans:
+            continue
+        start = min(span[0] for span in spans)
+        end = max(span[1] for span in spans)
+        strand = 0 if transcript.strand == "+" else 1
+        grouped.setdefault((transcript.seqid, strand), []).append((start, end))
+    return {key: merge(spans) for key, spans in grouped.items()}
+
+
+def inside_intervals(
+    plus_starts: np.ndarray, intervals: list[tuple[int, int]]
+) -> np.ndarray:
+    if not intervals:
+        return np.zeros(len(plus_starts), np.bool_)
+    starts = np.asarray([start for start, _ in intervals], np.int64)
+    ends = np.asarray([end for _, end in intervals], np.int64)
+    index = np.searchsorted(starts, plus_starts, side="right") - 1
+    return (index >= 0) & (plus_starts <= ends[np.maximum(index, 0)])
+
+
 def collect_occurrences(
     genome: dict[str, np.ndarray],
     motif_keys: set[tuple[int, int, int]],
@@ -237,7 +253,7 @@ def cluster_key(
     scale[scale == 0] = 1.0
     normalized = (features - mean) / scale
     k_eff = min(k, len(normalized))
-    model = KMeans(n_clusters=k_eff, random_state=random_seed, n_init=1)
+    model = KMeans(n_clusters=k_eff, random_state=random_seed, n_init="auto")
     labels = model.fit_predict(normalized)
     sizes = np.bincount(labels, minlength=k_eff)
     positives = np.bincount(labels, weights=positive, minlength=k_eff)
@@ -252,6 +268,7 @@ def build_candidates(
     k: int,
     k_cov: float,
     random_seed: int,
+    seed_intervals: dict[tuple[str, int], list[tuple[int, int]]],
 ) -> list[Candidate]:
     candidates: dict[tuple[str, int, int, int], Candidate] = {}
     for (motif, strand, role), groups in occurrences.items():
@@ -282,7 +299,10 @@ def build_candidates(
         offset = 0
         for seqid, group in zip(seqids, groups):
             size = len(group.positions)
-            for local in np.flatnonzero(selected[offset : offset + size]):
+            inside = inside_intervals(
+                group.plus_starts, seed_intervals.get((seqid, strand), [])
+            )
+            for local in np.flatnonzero(selected[offset : offset + size] & inside):
                 index = offset + local
                 key = (seqid, int(positions[index]), strand, role)
                 candidate = Candidate(
@@ -347,7 +367,6 @@ def scan_start_stop(
                                     int(position), int(position) + 2, strand, length
                                 )[0],
                                 strand,
-                                0,
                                 (seqid, strand, int(position)) in seed_starts,
                             ),
                         )
@@ -369,7 +388,6 @@ def scan_start_stop(
                                     int(position), int(position) + 2, strand, length
                                 )[0],
                                 strand,
-                                int(codon),
                                 (seqid, strand, int(position)) in seed_stops,
                             ),
                         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -33,20 +33,19 @@ class Chain:
     donors: list[Candidate]
     acceptors: list[Candidate]
     score: float
-    canonical: int
     seed_count: int
     seed_genes: tuple[str, ...] = ()
 
 
 @njit(cache=True, nogil=True, inline="always")
 def _better(
-    score: float,
-    canonical: int,
-    seed_count: int,
-    best_score: float,
-    best_canonical: int,
-    best_seed_count: int,
-) -> bool:
+    score,
+    canonical,
+    seed_count,
+    best_score,
+    best_canonical,
+    best_seed_count,
+):
     if score > best_score:
         return True
     if score < best_score:
@@ -309,57 +308,47 @@ def _dp_locus(
         d_pred_phase,
         a_pred,
         t_score,
-        t_canonical,
         t_seed_count,
         t_pred,
         t_pred_phase,
     )
 
 
-def _arrays(sites: list, score: bool, motif: bool):
+def _site_arrays(sites: list) -> tuple[np.ndarray, np.ndarray]:
     tx_start = np.asarray([site.tx_start for site in sites], np.int64)
     seed = np.asarray([site.seed for site in sites], np.bool_)
-    if score:
-        values = np.asarray([site.score for site in sites], np.float64)
-    else:
-        values = np.zeros(len(sites), np.float64)
-    if motif:
-        motifs = np.asarray([site.motif for site in sites], np.int64)
-    else:
-        motifs = np.zeros(len(sites), np.int64)
-    return tx_start, values, seed, motifs
+    return tx_start, seed
 
 
-def build_locus_chains(
+def _scored_arrays(
+    sites: list,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    tx_start, seed = _site_arrays(sites)
+    scores = np.asarray([site.score for site in sites], np.float64)
+    motifs = np.asarray([site.motif for site in sites], np.int64)
+    return tx_start, scores, seed, motifs
+
+
+def _window_chains(
     locus: Locus,
-    candidates: list[Candidate],
+    donors: list[Candidate],
+    acceptors: list[Candidate],
     starts: list[CodonSite],
     stops: list[CodonSite],
     max_gene_size: int,
 ) -> list[Chain]:
-    donors = sorted(
-        (site for site in candidates if site.role == DONOR),
-        key=lambda site: site.tx_start,
-    )
-    acceptors = sorted(
-        (site for site in candidates if site.role == ACCEPTOR),
-        key=lambda site: site.tx_start,
-    )
-    starts = sorted(starts, key=lambda site: site.tx_start)
-    stops = sorted(stops, key=lambda site: site.tx_start)
     if not donors or not acceptors or not starts or not stops:
         return []
-    s_tx_start, _, s_seed, _ = _arrays(starts, False, False)
-    d_tx_start, d_score, d_seed, d_motif = _arrays(donors, True, True)
-    a_tx_start, a_score, a_seed, a_motif = _arrays(acceptors, True, True)
-    t_tx_start, _, t_seed, _ = _arrays(stops, False, False)
+    s_tx_start, s_seed = _site_arrays(starts)
+    d_tx_start, d_score, d_seed, d_motif = _scored_arrays(donors)
+    a_tx_start, a_score, a_seed, a_motif = _scored_arrays(acceptors)
+    t_tx_start, t_seed = _site_arrays(stops)
     (
         d_pred_type,
         d_pred_idx,
         d_pred_phase,
         a_pred,
         t_score,
-        t_canonical,
         t_seed_count,
         t_pred,
         t_pred_phase,
@@ -414,11 +403,82 @@ def build_locus_chains(
                 chain_donors,
                 chain_acceptors,
                 float(t_score[stop_index]),
-                int(t_canonical[stop_index]),
                 int(t_seed_count[stop_index]),
                 locus.seed_genes,
             )
         )
+    return chains
+
+
+def build_locus_chains(
+    locus: Locus,
+    candidates: list[Candidate],
+    starts: list[CodonSite],
+    stops: list[CodonSite],
+    max_gene_size: int,
+) -> list[Chain]:
+    donors = sorted(
+        (site for site in candidates if site.role == DONOR),
+        key=lambda site: site.tx_start,
+    )
+    acceptors = sorted(
+        (site for site in candidates if site.role == ACCEPTOR),
+        key=lambda site: site.tx_start,
+    )
+    starts = sorted(starts, key=lambda site: site.tx_start)
+    stops = sorted(stops, key=lambda site: site.tx_start)
+    if not donors or not acceptors or not starts or not stops:
+        return []
+    min_tx = min(
+        starts[0].tx_start, donors[0].tx_start, acceptors[0].tx_start, stops[0].tx_start
+    )
+    max_tx = (
+        max(
+            starts[-1].tx_start,
+            donors[-1].tx_start,
+            acceptors[-1].tx_start,
+            stops[-1].tx_start,
+        )
+        + 2
+    )
+    if max_tx - min_tx + 1 <= max_gene_size:
+        return _window_chains(locus, donors, acceptors, starts, stops, max_gene_size)
+    step = max(1, max_gene_size // 2)
+    donor_positions = [site.tx_start for site in donors]
+    acceptor_positions = [site.tx_start for site in acceptors]
+    start_positions = [site.tx_start for site in starts]
+    stop_positions = [site.tx_start for site in stops]
+    chains = []
+    seen = set()
+    window_start = min_tx
+    while window_start <= max_tx:
+        window_end = window_start + max_gene_size
+        donor_lo = bisect_left(donor_positions, window_start)
+        donor_hi = bisect_right(donor_positions, window_end)
+        acceptor_lo = bisect_left(acceptor_positions, window_start)
+        acceptor_hi = bisect_right(acceptor_positions, window_end)
+        start_lo = bisect_left(start_positions, window_start)
+        start_hi = bisect_right(start_positions, window_end)
+        stop_lo = bisect_left(stop_positions, window_start)
+        stop_hi = bisect_right(stop_positions, window_end)
+        for chain in _window_chains(
+            locus,
+            donors[donor_lo:donor_hi],
+            acceptors[acceptor_lo:acceptor_hi],
+            starts[start_lo:start_hi],
+            stops[stop_lo:stop_hi],
+            max_gene_size,
+        ):
+            key = (
+                chain.start.tx_start,
+                chain.stop.tx_start,
+                tuple(site.tx_start for site in chain.donors),
+                tuple(site.tx_start for site in chain.acceptors),
+            )
+            if key not in seen:
+                seen.add(key)
+                chains.append(chain)
+        window_start += step
     return chains
 
 
@@ -451,14 +511,18 @@ def _merge_intervals(
     if not intervals:
         return []
     ordered = sorted(intervals)
-    merged = [list(ordered[0])]
-    for start, end, genes in ordered[1:]:
-        if start <= merged[-1][1] + 1:
-            merged[-1][1] = max(merged[-1][1], end)
-            merged[-1][2] = tuple(sorted(set(merged[-1][2]) | set(genes)))
+    merged: list[tuple[int, int, tuple[str, ...]]] = []
+    for start, end, genes in ordered:
+        if merged and start <= merged[-1][1] + 1:
+            previous_start, previous_end, previous_genes = merged[-1]
+            merged[-1] = (
+                previous_start,
+                max(previous_end, end),
+                tuple(sorted(set(previous_genes) | set(genes))),
+            )
         else:
-            merged.append([start, end, genes])
-    return [(start, end, genes) for start, end, genes in merged]
+            merged.append((start, end, genes))
+    return merged
 
 
 def build_loci(

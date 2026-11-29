@@ -13,7 +13,7 @@
 - `st-radius`: candidate splice site로부터 start/stop codon을 탐색할 반경 (bp). (default: 300)
 - `k`: K-means cluster 수. (default: 10)
 - `k-cov`: positive cluster 판정을 위한 최소 positive fraction (`0 <= k-cov <= 1`). (default: 0.5)
-- `max-gene-size`: start codon 시작부터 stop codon 끝까지의 최대 genomic span (bp). (default: 100000)
+- `max-gene-size`: start codon 시작부터 stop codon 끝까지의 최대 genomic span (bp). (default: 100000); DP의 window size
 - `random-seed`: K-means 재현성을 위한 seed. (default: 42)
 - `min-seed-overlap`: seed annotation과 chain 간의 최소 overlap 비율 (`0 <= min-seed-overlap <= 1`). (default: 0.5)
 
@@ -79,6 +79,7 @@
 - negative cluster의 seed-positive occurrence → candidate (`source="seed"`).
 - non-clusterable key의 seed-positive occurrence → candidate (`source="seed"`).
 - `(seqid, tx_start, strand, role)` 기준으로 dedup한다.
+- candidate site는 seed annotation과 방향이 같아야 한다. 
 
 ### 5. Start/stop codon 탐색
 - donor site:

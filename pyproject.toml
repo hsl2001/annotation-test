@@ -11,3 +11,8 @@ dependencies = [
 
 [tool.ruff]
 line-length = 88
+
+[dependency-groups]
+dev = [
+    "optuna>=5.1.0",
+]
