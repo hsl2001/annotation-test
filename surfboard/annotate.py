@@ -153,39 +153,33 @@ def transcript_to_model(transcript: Transcript, genome: dict[str, np.ndarray]) -
     )
 
 
-def seed_exon_intervals(
-    transcripts: list[Transcript],
-) -> dict[tuple[str, str], list[Span]]:
-    intervals: dict[tuple[str, str], list[Span]] = {}
-    for transcript in transcripts:
-        for span in transcript.spans.get("exon", []):
-            intervals.setdefault((transcript.seqid, transcript.strand), []).append(span)
-    return {key: merge(spans) for key, spans in intervals.items()}
-
-
 def filter_seed_overlap(
     chains: list[Chain],
-    seed_exons: dict[tuple[str, str], list[Span]],
+    gene_spans: dict[str, tuple[str, int, int, str]],
     genome: dict[str, np.ndarray],
     min_seed_overlap: float,
 ) -> list[Chain]:
     kept = []
     for chain in chains:
         exons = chain_exons(chain, len(genome[chain.seqid]))
-        total = sum(end - start + 1 for start, end in exons)
+        chain_start = exons[0][0]
+        chain_end = exons[-1][1]
         strand = "+" if chain.strand == 0 else "-"
-        seed_spans = seed_exons.get((chain.seqid, strand), [])
-        if not seed_spans:
-            if min_seed_overlap > 0:
+        matched = False
+        for gid in chain.seed_genes:
+            span = gene_spans.get(gid)
+            if span is None:
                 continue
-            kept.append(chain)
-            continue
-        overlap_bases = sum(
-            overlap(start, end, seed_start, seed_end)
-            for start, end in exons
-            for seed_start, seed_end in seed_spans
-        )
-        if overlap_bases >= min_seed_overlap * total:
+            seqid, seed_start, seed_end, seed_strand = span
+            if seqid != chain.seqid or seed_strand != strand:
+                continue
+            overlap_bases = max(
+                0, min(chain_end, seed_end) - max(chain_start, seed_start) + 1
+            )
+            if overlap_bases >= min_seed_overlap * (seed_end - seed_start + 1):
+                matched = True
+                break
+        if matched or min_seed_overlap <= 0:
             kept.append(chain)
     return kept
 

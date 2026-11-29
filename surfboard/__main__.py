@@ -12,7 +12,6 @@ from surfboard.annotate import (
     filter_seed_overlap,
     filter_single_exon_overlaps,
     group_models,
-    seed_exon_intervals,
     transcript_to_model,
     validate_model,
 )
@@ -94,17 +93,12 @@ def run(args: argparse.Namespace) -> None:
         args.max_gene_size,
         args.workers,
     )
-    chains = filter_seed_overlap(
-        chains, seed_exon_intervals(transcripts), genome, args.min_seed_overlap
-    )
-    single_models = [
-        transcript_to_model(transcript, genome) for transcript in single_exon
-    ]
+    intervals = gene_intervals(transcripts)
+    chains = filter_seed_overlap(chains, intervals, genome, args.min_seed_overlap)
     single_models = [
         transcript_to_model(transcript, genome) for transcript in single_exon
     ]
     chains = filter_single_exon_overlaps(chains, single_models, genome)
-    intervals = gene_intervals(transcripts)
     models = single_models + [
         chain_to_model(chain, genome, seed_models, intervals) for chain in chains
     ]

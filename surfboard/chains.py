@@ -22,7 +22,6 @@ class Locus:
     start: int
     end: int
     seed_genes: tuple[str, ...]
-    seed_intervals: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass
@@ -447,22 +446,19 @@ def _gene_interval(
 
 
 def _merge_intervals(
-    intervals: list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]],
-) -> list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]]:
+    intervals: list[tuple[int, int, tuple[str, ...]]],
+) -> list[tuple[int, int, tuple[str, ...]]]:
     if not intervals:
         return []
     ordered = sorted(intervals)
     merged = [list(ordered[0])]
-    for start, end, genes, originals in ordered[1:]:
+    for start, end, genes in ordered[1:]:
         if start <= merged[-1][1] + 1:
             merged[-1][1] = max(merged[-1][1], end)
             merged[-1][2] = tuple(sorted(set(merged[-1][2]) | set(genes)))
-            merged[-1][3] = merged[-1][3] + originals
         else:
-            merged.append([start, end, genes, originals])
-    return [
-        (start, end, genes, tuple(originals)) for start, end, genes, originals in merged
-    ]
+            merged.append([start, end, genes])
+    return [(start, end, genes) for start, end, genes in merged]
 
 
 def build_loci(
@@ -472,23 +468,19 @@ def build_loci(
     max_gene_size: int,
 ) -> list[Locus]:
     genes = _gene_interval(transcripts)
-    seed_by_loc: dict[
-        tuple[str, int],
-        list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]],
-    ] = {}
+    seed_by_loc: dict[tuple[str, int], list[tuple[int, int, tuple[str, ...]]]] = {}
     for gid, (seqid, start, end, strand) in genes.items():
         strand_value = 0 if strand == "+" else 1
         seed_by_loc.setdefault((seqid, strand_value), []).append(
-            (start - st_radius, end + st_radius, (gid,), ((start, end),))
+            (start - st_radius, end + st_radius, (gid,))
         )
     loci: list[Locus] = []
     seed_intervals: dict[tuple[str, int], list[tuple[int, int]]] = {}
     for (seqid, strand), intervals in seed_by_loc.items():
         merged = _merge_intervals(intervals)
-        seed_intervals[(seqid, strand)] = [(start, end) for start, end, _, _ in merged]
+        seed_intervals[(seqid, strand)] = [(start, end) for start, end, _ in merged]
         loci.extend(
-            Locus(seqid, strand, start, end, genes, originals)
-            for start, end, genes, originals in merged
+            Locus(seqid, strand, start, end, genes) for start, end, genes in merged
         )
     by_loc: dict[tuple[str, int], list[Candidate]] = {}
     for candidate in candidates:
