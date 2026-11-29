@@ -15,6 +15,7 @@
 - `k-cov`: positive cluster 판정을 위한 최소 positive fraction (`0 <= k-cov <= 1`). (default: 0.5)
 - `max-gene-size`: start codon 시작부터 stop codon 끝까지의 최대 genomic span (bp). (default: 100000)
 - `random-seed`: K-means 재현성을 위한 seed. (default: 42)
+- `seed-overlap`: seed annotation과 chain 간의 최소 overlap 비율 (`0 <= seed-overlap <= 1`). (default: 0.5)
 
 > default는 일반적인 eukaryotic genome 기준이며, genome size와 데이터 규모에 따라 조정한다.
 
@@ -104,6 +105,7 @@
 - Chain construction은 locus 단위로 병렬화한다 (section 12).
 - Exon/CDS coordinate는 `to_genomic_interval`로 변환한다.
 - CDS phase는 cumulative length `% 3`으로 계산한다.
+- 해당 locus의 seed annotation과 50% 이상(hyperparameter, seed-overlap) 오버랩되는 chain들 만으로 탐색 범위 줄임. 
 
 ### 7. Single-exon gene
 - seed single-exon gene은 seed와 동일하게 출력한다.
