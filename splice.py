@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from accuracy import read_gff3
-from sc.cwt_features import (
+from surfboard.cwt_features import (
     LUT,
     NUC_CHANNELS,
     PERIODS,

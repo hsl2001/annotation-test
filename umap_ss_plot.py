@@ -16,7 +16,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score
 
-from sc.cwt_features import (
+from surfboard.cwt_features import (
     LUT,
     PERIODS,
     W0,
