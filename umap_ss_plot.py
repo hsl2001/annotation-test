@@ -13,23 +13,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import umap
 from matplotlib.lines import Line2D
+from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score
 
 from sc.cwt_features import (
-    COMPLEMENT as COMPLEMENT,
     LUT,
-    MAPPINGS as MAPPINGS,
-    MORLET_LIMIT as MORLET_LIMIT,
-    NODES as NODES,
     PERIODS,
-    ROOTS as ROOTS,
     W0,
-    WEIGHTS as WEIGHTS,
     CwtFeatureBank,
     _motif_mask,
-    build_kernel as build_kernel,
     cwt_features,
-    morlet_integral as morlet_integral,
     open_text,
     read_fasta,
 )
@@ -38,6 +31,7 @@ KINDS = ("GT", "AC", "AG", "CT")
 MOTIFS = {kind: (kind.encode("ascii"),) for kind in KINDS}
 SEED = 0
 MAX_POSITIVES = 2000
+WINDOW = 30
 
 TABLES = {}
 for _kind, _motifs in MOTIFS.items():
@@ -58,10 +52,13 @@ DATASETS = (
     ("tomato", "data/truth.tomato.chr5.fasta.gz", "data/truth.tomato.chr5.gff3.gz"),
     ("human", "data/truth.human.chr21.fasta.gz", "data/truth.human.chr21.gff3.gz"),
     ("mouse", "data/truth.mouse.chr19.fasta.gz", "data/truth.mouse.chr19.gff3.gz"),
-    ("zebrafish", "data/truth.zebrafish.chr25.fasta.gz", "data/truth.zebrafish.chr25.gff3.gz"),
+    (
+        "zebrafish",
+        "data/truth.zebrafish.chr25.fasta.gz",
+        "data/truth.zebrafish.chr25.gff3.gz",
+    ),
     ("celegans", "data/truth.elegans.chrI.fasta.gz", "data/truth.elegans.chrI.gff3.gz"),
 )
-
 
 
 def read_annotation(path):
@@ -112,12 +109,23 @@ def splice_sites(transcripts, name, length):
     return masks
 
 
+def build_window(masks, length, radius):
+    sites = np.zeros(length, dtype=bool)
+    for mask in masks.values():
+        sites |= mask
+    window = np.zeros(length, dtype=bool)
+    for position in np.flatnonzero(sites):
+        window[max(0, position - radius) : min(length, position + radius + 1)] = True
+    return window
 
-def build_candidates(sequence, masks=None):
+
+def build_candidates(sequence, masks=None, window=None):
     out = [[], [], [], []]
     for kind_index, kind in enumerate(KINDS):
         table, lengths = TABLES[kind]
         found = np.flatnonzero(_motif_mask(sequence, table, lengths))
+        if window is not None:
+            found = found[window[found]]
         if not len(found):
             continue
         labels = (
@@ -134,7 +142,12 @@ def build_candidates(sequence, masks=None):
         out[3].append(labels)
     if not out[0]:
         empty = np.zeros(0, dtype=np.int64)
-        return empty, empty.astype(np.int8), empty.astype(np.int8), empty.astype(np.int8)
+        return (
+            empty,
+            empty.astype(np.int8),
+            empty.astype(np.int8),
+            empty.astype(np.int8),
+        )
     order = np.lexsort((np.concatenate(out[1]), np.concatenate(out[0])))
     return tuple(np.concatenate(x)[order] for x in out)
 
@@ -155,27 +168,39 @@ def sample_candidates(kinds, labels, rng, max_positives):
     return np.concatenate(selected) if selected else np.zeros(0, dtype=np.int64)
 
 
-
-def load(fasta, truth, max_positives):
+def load(fasta, truth, max_positives, window=None):
     codes = read_fasta(fasta)
     name = next(iter(codes))
     sequence = codes[name]
     masks = splice_sites(read_annotation(truth), name, len(sequence))
-    positions, strands, kinds, labels = build_candidates(sequence, masks)
+    window_mask = None if window is None else build_window(masks, len(sequence), window)
+    positions, strands, kinds, labels = build_candidates(sequence, masks, window_mask)
     bank = CwtFeatureBank(sequence, PERIODS, W0)
-    index = sample_candidates(
-        kinds, labels, np.random.default_rng(SEED), max_positives
-    )
+    index = sample_candidates(kinds, labels, np.random.default_rng(SEED), max_positives)
     features = cwt_features(bank, positions[index], strands[index])
     return features, labels[index], kinds[index]
 
 
-def plot(output, max_positives=MAX_POSITIVES):
+def umap_embedding(features):
+    return umap.UMAP(
+        n_components=2,
+        n_neighbors=min(15, max(2, len(features) - 1)),
+        random_state=SEED,
+        n_jobs=1,
+        compatibility_layout=True,
+    ).fit_transform(features)
+
+
+def pca_embedding(features):
+    return PCA(n_components=2, random_state=SEED).fit_transform(features)
+
+
+def plot(output, max_positives=MAX_POSITIVES, window=None, embed=umap_embedding):
     figure, axes = plt.subplots(
         len(DATASETS), len(KINDS), figsize=(6 * len(KINDS), 6 * len(DATASETS))
     )
     for row, (label, fasta, truth) in enumerate(DATASETS):
-        features, labels, kinds = load(fasta, truth, max_positives)
+        features, labels, kinds = load(fasta, truth, max_positives, window)
         for column, kind in enumerate(KINDS):
             ax = axes[row, column]
             mask = kinds == column
@@ -183,13 +208,7 @@ def plot(output, max_positives=MAX_POSITIVES):
             if mask.sum() < 3 or len(np.unique(y)) < 2:
                 ax.axis("off")
                 continue
-            embedding = umap.UMAP(
-                n_components=2,
-                n_neighbors=min(15, max(2, int(mask.sum()) - 1)),
-                random_state=SEED,
-                n_jobs=1,
-                compatibility_layout=True,
-            ).fit_transform(features[mask])
+            embedding = embed(features[mask])
             score = float(silhouette_score(embedding, y))
             for value, color, marker in ((0, "#1f77b4", "o"), (1, "#d62728", "^")):
                 selected = y == value
@@ -216,22 +235,18 @@ def plot(output, max_positives=MAX_POSITIVES):
     print(f"wrote {Path(output).with_suffix('.png')}")
 
 
-def export_csv(path, max_positives=MAX_POSITIVES):
+def export_csv(path, max_positives=MAX_POSITIVES, window=None, embed=umap_embedding):
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("dataset\tkind\tx\ty\tlabel\n")
         for label, fasta, truth in DATASETS:
-            features, labels, kinds = load(fasta, truth, max_positives)
+            features, labels, kinds = load(fasta, truth, max_positives, window)
             if len(features) < 3:
                 continue
-            embedding = umap.UMAP(
-                n_components=2,
-                n_neighbors=min(15, max(2, len(features) - 1)),
-                random_state=SEED,
-                n_jobs=1,
-                compatibility_layout=True,
-            ).fit_transform(features)
-            for (x, y), kind, value in zip(embedding, kinds, labels):
-                handle.write(f"{label}\t{KINDS[kind]}\t{x:.6g}\t{y:.6g}\t{int(value)}\n")
+            embedding = embed(features)
+            handle.writelines(
+                f"{label}\t{KINDS[kind]}\t{x:.6g}\t{y:.6g}\t{int(value)}\n"
+                for (x, y), kind, value in zip(embedding, kinds, labels)
+            )
     print(f"wrote {path}")
 
 
@@ -239,7 +254,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="umap_chr5")
     parser.add_argument("--max-positives", type=int, default=MAX_POSITIVES)
-    parser.add_argument("--csv", default=None, help="export the joint UMAP embedding instead of plotting")
+    parser.add_argument(
+        "--csv",
+        default=None,
+        help="export the joint UMAP embedding instead of plotting",
+    )
     args = parser.parse_args()
     if args.csv is not None:
         export_csv(args.csv, args.max_positives)
