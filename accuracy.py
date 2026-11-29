@@ -8,7 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
 
-from scrim.gff3 import Span, Transcript, merge, parse_gff3
+from sc.gff3 import Span, Transcript, merge, parse_gff3
 
 Loc = tuple[str, str]
 IntervalKey = tuple[str, str, int, int]

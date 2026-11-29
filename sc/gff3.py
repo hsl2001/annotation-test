@@ -10,6 +10,7 @@ TRANSCRIPT_TYPES = {
     "transcript",
     "primary_transcript",
     "ncrna",
+    "lncrna",
     "lnc_rna",
     "trna",
     "rrna",
@@ -27,6 +28,7 @@ class Transcript:
     seqid: str
     strand: str
     spans: dict[str, list[Span]] = field(default_factory=dict)
+    score: float = 0.0
 
 
 def merge(spans: list[Span]) -> list[Span]:
@@ -62,6 +64,7 @@ def parse_gff3(path: str) -> list[Transcript]:
     path = str(path)
     definitions: dict[str, tuple[str, str, str]] = {}
     models: dict[str, Transcript] = {}
+    scores: dict[str, float] = {}
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as handle:
         for line_no, line in enumerate(handle, 1):
@@ -75,8 +78,16 @@ def parse_gff3(path: str) -> list[Transcript]:
             fields = line.rstrip("\r\n").split("\t")
             if len(fields) != 9:
                 raise ValueError(f"{where}: expected 9 tab-separated fields")
-            name, _, kind, first, last, _, strand, _, attributes = fields
+            name, _, kind, first, last, score, strand, _, attributes = fields
             kind = kind.lower()
+            if kind == "gene":
+                attrs = _attributes(attributes)
+                if value := attrs.get("ID"):
+                    try:
+                        scores[unquote(value)] = float(score)
+                    except ValueError:
+                        scores[unquote(value)] = 0.0
+                continue
             if kind not in TRANSCRIPT_TYPES and kind not in ("cds", "exon"):
                 continue
             if strand not in ("+", "-"):
@@ -112,36 +123,46 @@ def parse_gff3(path: str) -> list[Transcript]:
                 f"{path}: {tid!r} location/strand conflicts with parent transcript"
             )
         t.gid = gid
+        t.score = scores.get(gid, 0.0)
         cds = merge(t.spans.get("CDS", []))
         t.spans = {"exon": cds or merge(t.spans.get("exon", [])), "CDS": cds}
     return list(models.values())
 
 
 def write_gff3(path: str, transcripts: list[Transcript]) -> None:
+    genes: dict[tuple[str, str, str], list[Transcript]] = {}
+    for transcript in transcripts:
+        genes.setdefault(
+            (transcript.gid, transcript.seqid, transcript.strand), []
+        ).append(transcript)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("##gff-version 3\n")
-        for index, transcript in enumerate(transcripts, 1):
-            gid = f"gene{index}"
-            tid = f"{gid}.t1"
-            seqid = transcript.seqid
-            strand = transcript.strand
-            spans = transcript.spans.get("CDS") or transcript.spans["exon"]
-            start, end = spans[0][0], spans[-1][1]
+        for index, ((gid, seqid, strand), members) in enumerate(genes.items(), 1):
+            gene_id = gid or f"gene{index}"
+            spans = [
+                span
+                for transcript in members
+                for span in transcript.spans.get("CDS") or transcript.spans["exon"]
+            ]
+            start, end = min(a for a, _ in spans), max(b for _, b in spans)
             handle.write(
-                f"{seqid}\tgff3\tgene\t{start}\t{end}\t.\t{strand}\t.\tID={gid}\n"
+                f"{seqid}\tgff3\tgene\t{start}\t{end}\t.\t{strand}\t.\tID={gene_id}\n"
             )
-            handle.write(
-                f"{seqid}\tgff3\tmRNA\t{start}\t{end}\t.\t{strand}\t.\t"
-                f"ID={tid};Parent={gid}\n"
-            )
-            phase = 0
-            ordered = spans if strand == "+" else tuple(reversed(spans))
-            for a, b in ordered:
+            for number, transcript in enumerate(members, 1):
+                tid = f"{gene_id}.t{number}"
+                spans = transcript.spans.get("CDS") or transcript.spans["exon"]
                 handle.write(
-                    f"{seqid}\tgff3\texon\t{a}\t{b}\t.\t{strand}\t.\tParent={tid}\n"
+                    f"{seqid}\tgff3\tmRNA\t{spans[0][0]}\t{spans[-1][1]}\t.\t"
+                    f"{strand}\t.\tID={tid};Parent={gene_id}\n"
                 )
-                handle.write(
-                    f"{seqid}\tgff3\tCDS\t{a}\t{b}\t.\t{strand}\t{phase}\t"
-                    f"Parent={tid}\n"
-                )
-                phase = (phase - (b - a + 1)) % 3
+                phase = 0
+                ordered = spans if strand == "+" else tuple(reversed(spans))
+                for a, b in ordered:
+                    handle.write(
+                        f"{seqid}\tgff3\texon\t{a}\t{b}\t.\t{strand}\t.\tParent={tid}\n"
+                    )
+                    handle.write(
+                        f"{seqid}\tgff3\tCDS\t{a}\t{b}\t.\t{strand}\t{phase}\t"
+                        f"Parent={tid}\n"
+                    )
+                    phase = (phase - (b - a + 1)) % 3

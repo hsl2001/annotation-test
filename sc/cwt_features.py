@@ -199,21 +199,23 @@ class CwtFeatureBank:
             for radius, kernel in kernels
         ]
 
-    def _gather_sequence(self, codes, positions):
-        features = np.empty((len(positions), self.cwt_channels), dtype=np.float32)
-        if not len(positions):
-            return features
-        order = np.argsort(positions, kind="stable")
-        sorted_positions = positions[order]
+    def _gather_groups(self, codes, groups):
+        sizes = [len(group) for group in groups]
+        all_positions = np.concatenate(groups) if groups else np.empty(0, np.int64)
+        features = np.empty((len(all_positions), self.cwt_channels), dtype=np.float32)
+        if not len(all_positions):
+            return [features[:0] for _ in groups]
+        order = np.argsort(all_positions, kind="stable")
+        sorted_positions = all_positions[order]
         length, chunk, max_radius, n_fft = (
             len(codes),
             self.chunk,
             self.max_radius,
             self.n_fft,
         )
-        for start in range(
-            int(sorted_positions[0]), int(sorted_positions[-1]) + 1, chunk
-        ):
+        first = (int(sorted_positions[0]) // chunk) * chunk
+        last = (int(sorted_positions[-1]) // chunk) * chunk
+        for start in range(first, last + 1, chunk):
             end = start + chunk
             lo = np.searchsorted(sorted_positions, start, side="left")
             hi = np.searchsorted(sorted_positions, end, side="left")
@@ -239,7 +241,23 @@ class CwtFeatureBank:
                 features[rows, kernel_index * 12 : (kernel_index + 1) * 12] = np.hstack(
                     (responses.real, responses.imag)
                 ).astype(np.float32)
-        return features
+        result = []
+        offset = 0
+        for size in sizes:
+            result.append(features[offset : offset + size])
+            offset += size
+        return result
+
+    def gather_groups(self, groups, orientation):
+        codes = self.codes if orientation == 0 else self.reverse_codes
+        cwt = self._gather_groups(codes, groups)
+        result = []
+        for group, features in zip(groups, cwt):
+            full = np.zeros((len(group), self.channels), dtype=np.float32)
+            full[:, : self.cwt_channels] = features
+            full[:, self.cwt_channels :] = _nucleotide_channels(codes, group)
+            result.append(full)
+        return result
 
     def gather(self, positions, strands):
         positions = coordinates(positions)
@@ -260,9 +278,9 @@ class CwtFeatureBank:
                 oriented_positions = positions[mask].astype(np.int64, copy=False)
                 if value == 1:
                     oriented_positions = self.length - 1 - oriented_positions
-                features[mask, : self.cwt_channels] = self._gather_sequence(
-                    codes, oriented_positions
-                )
+                features[mask, : self.cwt_channels] = self._gather_groups(
+                    codes, [oriented_positions]
+                )[0]
                 features[mask, self.cwt_channels :] = _nucleotide_channels(
                     codes, oriented_positions
                 )
