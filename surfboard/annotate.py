@@ -29,7 +29,6 @@ class Model:
     cds: list[Span]
     five_prime_utr: list[Span]
     three_prime_utr: list[Span]
-    score: float
 
 
 def subtract_intervals(spans: list[Span], removals: list[Span]) -> list[Span]:
@@ -129,7 +128,6 @@ def chain_to_model(
         cds,
         five,
         three,
-        chain.score,
     )
 
 
@@ -146,7 +144,6 @@ def transcript_to_model(transcript: Transcript, genome: dict[str, np.ndarray]) -
         cds,
         five,
         three,
-        0.0,
     )
 
 
@@ -216,20 +213,6 @@ def filter_single_exon_overlaps(
             continue
         kept.append(chain)
     return kept
-
-
-def dedup_models(models: list[Model]) -> list[Model]:
-    best: dict[tuple, Model] = {}
-    for model in models:
-        key = (
-            model.seqid,
-            model.strand,
-            tuple(model.cds) if model.cds else tuple(model.exons),
-        )
-        previous = best.get(key)
-        if previous is None or model.score > previous.score:
-            best[key] = model
-    return list(best.values())
 
 
 def group_models(

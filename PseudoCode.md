@@ -16,6 +16,7 @@
 - `max-gene-size`: start codon 시작부터 stop codon 끝까지의 최대 genomic span (bp). (default: 100000); DP의 window size
 - `random-seed`: K-means 재현성을 위한 seed. (default: 42)
 - `min-seed-overlap`: seed annotation과 chain 간의 최소 overlap 비율 (`0 <= min-seed-overlap <= 1`). (default: 0.5)
+- `min-intron-length`: intron의 최소 길이 (bp). (default: 30)
 
 > default는 일반적인 eukaryotic genome 기준이며, genome size와 데이터 규모에 따라 조정한다.
 
@@ -32,14 +33,10 @@
   - `-`: `[L - tx_end + 1, L - tx_start + 1]`
 
 ## 자료구조
-- `seed_sites`: `(seqid, tx_start, plus_start, strand, role, motif, gene_id, transcript_id)`
-  - `role`: `donor` 또는 `acceptor`
-  - `motif`: transcript orientation dinucleotide
 - `seed_single_exon_genes`: seed GFF의 intron-less gene model
 - `motif_keys`: `set((motif, strand, role))`
 - `occurrences[key]`: `(seqid, tx_start, plus_start, strand, role, motif, feature_vector, is_seed_positive)`
 - `candidate_sites`: `(seqid, tx_start, plus_start, strand, role, motif, score, source)`
-- `start_sites`, `stop_sites`: `(seqid, tx_start, plus_start, strand, codon)`
 - `chains`: transcript models
 
 ## 의사코드
@@ -56,8 +53,10 @@
 - intron이 없는 transcript는 `seed_single_exon_genes`에 저장한다.
 - `motif_keys = set((motif, strand, role))`.
 
-### 2. Genome-wide occurrence 수집
-- 각 `(motif, strand, role)` key에 대해 `tx_seq`에서 motif의 모든 occurrence를 찾는다.
+### 2. Seed splice site 주변 모집단에서 splice motif occurrence 수집
+- seed splice site에서 관찰된 `(motif, strand, role)` key를 수집한다.
+- 모든 seed splice site의 `tx_start` 주변 `ss-radius` window의 union을 모집단으로 한다.
+- 각 key에 대해 `tx_seq`에서 motif occurrence 중 모집단에 속하는 것만 수집한다.
 - `is_seed_positive = (seqid, tx_start, strand, role, motif) in seed_site_set`.
 - `count[key] = len(occurrences[key])`.
 - `clusterable[key] = count[key] > min-ss-motif`.
@@ -93,7 +92,7 @@
 - Node: start, donor, acceptor, stop.
 - Edge:
   - `S -> D`: `S.tx_end < D.tx_start`
-  - `D -> A`: `D.tx_end < A.tx_start`, canonical pair
+  - `D -> A`: `D.tx_end < A.tx_start`, `A.tx_start - D.tx_start + 2 >= min-intron-length`, canonical pair
   - `A -> D`: `A.tx_end + 1 < D.tx_start`
   - `A -> T`: `A.tx_end < T.tx_start`
 - DP state: `(node, phase)`, `phase = cumulative CDS length mod 3`.
@@ -102,7 +101,9 @@
   - `A -> D`: `middle_exon_len = D.tx_start - A.tx_end - 1`; `new_phase = (phase + middle_exon_len) % 3`
   - `A -> T`: `last_exon_len = T.tx_end - A.tx_end`; `new_phase = (phase + last_exon_len) % 3`, accept only if `0`
 - Path score: `sum(site.score)`. Tie-break: canonical pair 우선, 그 다음 seed-supported site 우선.
-- valid chain을 모두 출력한다.
+- 각 exon은 해당 phase에서 in-frame stop codon을 포함하지 않아야 한다. last exon의 마지막 stop codon은 제외한다.
+- DP는 start site별로 수행한다.
+- start-stop 쌍별 best chain을 출력한다.
 - Chain construction은 locus 단위로 병렬화한다 (section 12).
 - Exon/CDS coordinate는 `to_genomic_interval`로 변환한다.
 - CDS phase는 cumulative length `% 3`으로 계산한다.
@@ -129,6 +130,7 @@
   - CDS length 합이 3의 배수.
   - first CDS 시작이 start codon.
   - last CDS 끝이 stop codon.
+  - CDS 내부에 in-frame stop codon이 없음 (last stop codon 제외).
   - transcript 내 exon이 겹치지 않음.
 
 ### 10. 평가

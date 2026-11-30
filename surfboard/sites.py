@@ -8,7 +8,7 @@ from numba import njit
 from sklearn.cluster import KMeans
 
 from surfboard.cwt import CwtFeatureBank
-from surfboard.gff3 import Transcript, merge
+from surfboard.gff3 import Transcript
 from surfboard.seq import codon_positions, to_genomic_interval, to_tx_interval, tx_codes
 
 DONOR = 0
@@ -171,44 +171,56 @@ def seed_position_index(
     }
 
 
-def seed_gene_intervals(
-    transcripts: list[Transcript],
-) -> dict[tuple[str, int], list[tuple[int, int]]]:
-    grouped: dict[tuple[str, int], list[tuple[int, int]]] = {}
-    for transcript in transcripts:
-        spans = transcript.spans.get("exon") or transcript.spans.get("CDS")
-        if not spans:
-            continue
-        start = min(span[0] for span in spans)
-        end = max(span[1] for span in spans)
-        strand = 0 if transcript.strand == "+" else 1
-        grouped.setdefault((transcript.seqid, strand), []).append((start, end))
-    return {key: merge(spans) for key, spans in grouped.items()}
+def seed_window_masks(
+    seed_sites: list[SeedSite],
+    genome: dict[str, np.ndarray],
+    ss_radius: int,
+) -> dict[tuple[str, int], np.ndarray]:
+    masks: dict[tuple[str, int], np.ndarray] = {}
+    for site in seed_sites:
+        key = (site.seqid, site.strand)
+        mask = masks.get(key)
+        if mask is None:
+            mask = np.zeros(len(genome[site.seqid]), np.bool_)
+            masks[key] = mask
+        start = max(0, site.tx_start - ss_radius - 1)
+        end = min(len(mask), site.tx_start + ss_radius + 1)
+        mask[start:end] = True
+    return masks
 
 
-def inside_intervals(
-    plus_starts: np.ndarray, intervals: list[tuple[int, int]]
-) -> np.ndarray:
-    if not intervals:
-        return np.zeros(len(plus_starts), np.bool_)
-    starts = np.asarray([start for start, _ in intervals], np.int64)
-    ends = np.asarray([end for _, end in intervals], np.int64)
-    index = np.searchsorted(starts, plus_starts, side="right") - 1
-    return (index >= 0) & (plus_starts <= ends[np.maximum(index, 0)])
+def stop_positions_by_mod(
+    genome: dict[str, np.ndarray],
+) -> dict[tuple[str, int], tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    result = {}
+    for seqid in genome:
+        for strand in (0, 1):
+            oriented = tx_codes(genome, seqid, strand)
+            positions = (
+                np.concatenate([codon_positions(oriented, codon) for codon in STOPS])
+                - 1
+            )
+            result[(seqid, strand)] = tuple(
+                np.sort(positions[positions % 3 == mod]) for mod in range(3)
+            )
+    return result
 
 
 def collect_occurrences(
     genome: dict[str, np.ndarray],
     motif_keys: set[tuple[int, int, int]],
     seed_sites: list[SeedSite],
+    ss_radius: int,
 ) -> dict[tuple[int, int, int], list[OccurrenceGroup]]:
     index = seed_position_index(seed_sites)
+    masks = seed_window_masks(seed_sites, genome, ss_radius)
     occurrences: dict[tuple[int, int, int], list[OccurrenceGroup]] = {}
     for seqid, codes in genome.items():
         length = len(codes)
         for strand in (0, 1):
             local_keys = sorted(key for key in motif_keys if key[1] == strand)
-            if not local_keys:
+            mask = masks.get((seqid, strand))
+            if not local_keys or mask is None:
                 continue
             lookup = np.full((16, 2), -1, np.int32)
             for local_index, (motif, _, role) in enumerate(local_keys):
@@ -217,6 +229,9 @@ def collect_occurrences(
             positions, offsets = scan_dinucleotides(oriented, lookup, len(local_keys))
             for local_index, key in enumerate(local_keys):
                 found = positions[offsets[local_index] : offsets[local_index + 1]]
+                if not len(found):
+                    continue
+                found = found[mask[found - 1]]
                 if not len(found):
                     continue
                 plus_starts = found if strand == 0 else length - found
@@ -252,7 +267,7 @@ def cluster_key(
     scale = features.std(axis=0)
     scale[scale == 0] = 1.0
     normalized = (features - mean) / scale
-    k_eff = min(k, len(normalized))
+    k_eff = min(k, len(normalized), len(np.unique(normalized, axis=0)))
     model = KMeans(n_clusters=k_eff, random_state=random_seed, n_init="auto")
     labels = model.fit_predict(normalized)
     sizes = np.bincount(labels, minlength=k_eff)
@@ -268,7 +283,6 @@ def build_candidates(
     k: int,
     k_cov: float,
     random_seed: int,
-    seed_intervals: dict[tuple[str, int], list[tuple[int, int]]],
 ) -> list[Candidate]:
     candidates: dict[tuple[str, int, int, int], Candidate] = {}
     for (motif, strand, role), groups in occurrences.items():
@@ -299,10 +313,7 @@ def build_candidates(
         offset = 0
         for seqid, group in zip(seqids, groups):
             size = len(group.positions)
-            inside = inside_intervals(
-                group.plus_starts, seed_intervals.get((seqid, strand), [])
-            )
-            for local in np.flatnonzero(selected[offset : offset + size] & inside):
+            for local in np.flatnonzero(selected[offset : offset + size]):
                 index = offset + local
                 key = (seqid, int(positions[index]), strand, role)
                 candidate = Candidate(

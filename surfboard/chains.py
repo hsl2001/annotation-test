@@ -22,6 +22,7 @@ class Locus:
     start: int
     end: int
     seed_genes: tuple[str, ...]
+    seed_intervals: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass
@@ -32,7 +33,6 @@ class Chain:
     stop: CodonSite
     donors: list[Candidate]
     acceptors: list[Candidate]
-    score: float
     seed_count: int
     seed_genes: tuple[str, ...] = ()
 
@@ -72,11 +72,13 @@ def _dp_locus(
     t_tx_start: np.ndarray,
     t_seed: np.ndarray,
     canonical: np.ndarray,
+    min_intron_length: int,
 ):
     n_s = len(s_tx_start)
     n_d = len(d_tx_start)
     n_a = len(a_tx_start)
     n_t = len(t_tx_start)
+    required_donor_gap = max(2, min_intron_length - 2)
     d_score_dp = np.full((n_d, 3), -np.inf)
     d_canonical = np.zeros((n_d, 3), np.int32)
     d_seed_count = np.zeros((n_d, 3), np.int32)
@@ -151,7 +153,7 @@ def _dp_locus(
                     best_a_canonical[phase] = a_canonical[a_act_ptr, phase]
                     best_a_seed[phase] = a_seed_count[a_act_ptr, phase]
             a_act_ptr += 1
-        while d_act_ptr < n_d and d_tx_start[d_act_ptr] + 1 < tx:
+        while d_act_ptr < n_d and d_tx_start[d_act_ptr] + required_donor_gap <= tx:
             for phase in range(3):
                 score = d_score_dp[d_act_ptr, phase]
                 motif = d_motif[d_act_ptr]
@@ -329,6 +331,43 @@ def _scored_arrays(
     return tx_start, scores, seed, motifs
 
 
+def _has_stop_between(
+    positions: tuple[np.ndarray, np.ndarray, np.ndarray],
+    start: int,
+    end: int,
+    phase: int,
+) -> bool:
+    first = start - 1
+    last = end - 3
+    first_codon = first + (3 - phase % 3) % 3
+    if first_codon > last:
+        return False
+    array = positions[first_codon % 3]
+    index = np.searchsorted(array, first_codon, side="left")
+    return bool(index < len(array) and array[index] <= last)
+
+
+def _has_inframe_stop(
+    chain_start: CodonSite,
+    chain_stop: CodonSite,
+    donors: list[Candidate],
+    acceptors: list[Candidate],
+    positions: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> bool:
+    cumulative = donors[0].tx_start - chain_start.tx_start
+    if _has_stop_between(positions, chain_start.tx_start, donors[0].tx_start - 1, 0):
+        return True
+    for index in range(len(donors) - 1):
+        exon_start = acceptors[index].tx_start + 2
+        exon_end = donors[index + 1].tx_start - 1
+        if _has_stop_between(positions, exon_start, exon_end, cumulative % 3):
+            return True
+        cumulative += donors[index + 1].tx_start - acceptors[index].tx_start - 2
+    exon_start = acceptors[-1].tx_start + 2
+    exon_end = chain_stop.tx_start - 1
+    return _has_stop_between(positions, exon_start, exon_end, cumulative % 3)
+
+
 def _window_chains(
     locus: Locus,
     donors: list[Candidate],
@@ -336,78 +375,111 @@ def _window_chains(
     starts: list[CodonSite],
     stops: list[CodonSite],
     max_gene_size: int,
+    min_intron_length: int,
+    stop_positions: tuple[np.ndarray, np.ndarray, np.ndarray],
 ) -> list[Chain]:
     if not donors or not acceptors or not starts or not stops:
         return []
-    s_tx_start, s_seed = _site_arrays(starts)
     d_tx_start, d_score, d_seed, d_motif = _scored_arrays(donors)
     a_tx_start, a_score, a_seed, a_motif = _scored_arrays(acceptors)
     t_tx_start, t_seed = _site_arrays(stops)
-    (
-        d_pred_type,
-        d_pred_idx,
-        d_pred_phase,
-        a_pred,
-        t_score,
-        t_seed_count,
-        t_pred,
-        t_pred_phase,
-    ) = _dp_locus(
-        s_tx_start,
-        s_seed,
-        d_tx_start,
-        d_score,
-        d_seed,
-        d_motif,
-        a_tx_start,
-        a_score,
-        a_seed,
-        a_motif,
-        t_tx_start,
-        t_seed,
-        CANONICAL,
-    )
     chains = []
-    for stop_index in np.flatnonzero(t_score > -np.inf):
-        stop = stops[stop_index]
-        acceptor_index = int(t_pred[stop_index])
-        phase = int(t_pred_phase[stop_index])
-        chain_donors = []
-        chain_acceptors = [acceptors[acceptor_index]]
-        start = None
-        while True:
-            donor_index = int(a_pred[acceptor_index, phase])
-            if donor_index < 0:
-                break
-            chain_donors.append(donors[donor_index])
-            predecessor_type = int(d_pred_type[donor_index, phase])
-            predecessor_index = int(d_pred_idx[donor_index, phase])
-            if predecessor_type == 0:
-                start = starts[predecessor_index]
-                break
-            phase = int(d_pred_phase[donor_index, phase])
-            acceptor_index = predecessor_index
-            chain_acceptors.append(acceptors[acceptor_index])
-        if start is None:
-            continue
-        chain_donors.reverse()
-        chain_acceptors.reverse()
-        if stop.tx_start + 2 - start.tx_start + 1 > max_gene_size:
-            continue
-        chains.append(
-            Chain(
-                locus.seqid,
-                locus.strand,
-                start,
-                stop,
-                chain_donors,
-                chain_acceptors,
-                float(t_score[stop_index]),
-                int(t_seed_count[stop_index]),
-                locus.seed_genes,
-            )
+    for start in starts:
+        s_tx_start = np.array([start.tx_start], np.int64)
+        s_seed = np.array([start.seed], np.bool_)
+        (
+            d_pred_type,
+            d_pred_idx,
+            d_pred_phase,
+            a_pred,
+            t_score,
+            t_seed_count,
+            t_pred,
+            t_pred_phase,
+        ) = _dp_locus(
+            s_tx_start,
+            s_seed,
+            d_tx_start,
+            d_score,
+            d_seed,
+            d_motif,
+            a_tx_start,
+            a_score,
+            a_seed,
+            a_motif,
+            t_tx_start,
+            t_seed,
+            CANONICAL,
+            min_intron_length,
         )
+        for stop_index in np.flatnonzero(t_score > -np.inf):
+            stop = stops[stop_index]
+            acceptor_index = int(t_pred[stop_index])
+            phase = int(t_pred_phase[stop_index])
+            chain_donors = []
+            chain_acceptors = [acceptors[acceptor_index]]
+            previous_tx = stop.tx_start
+            valid = True
+            while True:
+                if phase < 0 or phase > 2:
+                    valid = False
+                    break
+                donor_index = int(a_pred[acceptor_index, phase])
+                if donor_index < 0:
+                    valid = False
+                    break
+                donor = donors[donor_index]
+                if donor.tx_start >= previous_tx:
+                    valid = False
+                    break
+                chain_donors.append(donor)
+                previous_tx = donor.tx_start
+                predecessor_type = int(d_pred_type[donor_index, phase])
+                if predecessor_type == 0:
+                    if start.tx_start >= previous_tx:
+                        valid = False
+                    break
+                predecessor_index = int(d_pred_idx[donor_index, phase])
+                phase = int(d_pred_phase[donor_index, phase])
+                acceptor_index = predecessor_index
+                if acceptor_index < 0:
+                    valid = False
+                    break
+                acceptor = acceptors[acceptor_index]
+                if acceptor.tx_start >= previous_tx:
+                    valid = False
+                    break
+                chain_acceptors.append(acceptor)
+                previous_tx = acceptor.tx_start
+            if not valid:
+                continue
+            chain_donors.reverse()
+            chain_acceptors.reverse()
+            if stop.tx_start + 2 - start.tx_start + 1 > max_gene_size:
+                continue
+            if _has_inframe_stop(
+                start, stop, chain_donors, chain_acceptors, stop_positions
+            ):
+                continue
+            chains.append(
+                Chain(
+                    locus.seqid,
+                    locus.strand,
+                    start,
+                    stop,
+                    chain_donors,
+                    chain_acceptors,
+                    int(t_seed_count[stop_index]),
+                    locus.seed_genes,
+                )
+            )
     return chains
+
+
+def _in_seed_span(
+    site: Candidate | CodonSite, intervals: tuple[tuple[int, int], ...]
+) -> bool:
+    return any(start <= site.plus_start <= end for start, end in intervals)
 
 
 def build_locus_chains(
@@ -416,7 +488,18 @@ def build_locus_chains(
     starts: list[CodonSite],
     stops: list[CodonSite],
     max_gene_size: int,
+    min_seed_overlap: float,
+    min_intron_length: int,
+    stop_codon_positions: tuple[np.ndarray, np.ndarray, np.ndarray],
 ) -> list[Chain]:
+    if locus.seed_intervals:
+        candidates = [
+            site for site in candidates if _in_seed_span(site, locus.seed_intervals)
+        ]
+        starts = [site for site in starts if _in_seed_span(site, locus.seed_intervals)]
+        stops = [site for site in stops if _in_seed_span(site, locus.seed_intervals)]
+    elif min_seed_overlap > 0:
+        return []
     donors = sorted(
         (site for site in candidates if site.role == DONOR),
         key=lambda site: site.tx_start,
@@ -442,12 +525,21 @@ def build_locus_chains(
         + 2
     )
     if max_tx - min_tx + 1 <= max_gene_size:
-        return _window_chains(locus, donors, acceptors, starts, stops, max_gene_size)
+        return _window_chains(
+            locus,
+            donors,
+            acceptors,
+            starts,
+            stops,
+            max_gene_size,
+            min_intron_length,
+            stop_codon_positions,
+        )
     step = max(1, max_gene_size // 2)
     donor_positions = [site.tx_start for site in donors]
     acceptor_positions = [site.tx_start for site in acceptors]
     start_positions = [site.tx_start for site in starts]
-    stop_positions = [site.tx_start for site in stops]
+    stop_tx_positions = [site.tx_start for site in stops]
     chains = []
     seen = set()
     window_start = min_tx
@@ -459,8 +551,8 @@ def build_locus_chains(
         acceptor_hi = bisect_right(acceptor_positions, window_end)
         start_lo = bisect_left(start_positions, window_start)
         start_hi = bisect_right(start_positions, window_end)
-        stop_lo = bisect_left(stop_positions, window_start)
-        stop_hi = bisect_right(stop_positions, window_end)
+        stop_lo = bisect_left(stop_tx_positions, window_start)
+        stop_hi = bisect_right(stop_tx_positions, window_end)
         for chain in _window_chains(
             locus,
             donors[donor_lo:donor_hi],
@@ -468,6 +560,8 @@ def build_locus_chains(
             starts[start_lo:start_hi],
             stops[stop_lo:stop_hi],
             max_gene_size,
+            min_intron_length,
+            stop_codon_positions,
         ):
             key = (
                 chain.start.tx_start,
@@ -506,22 +600,25 @@ def _gene_interval(
 
 
 def _merge_intervals(
-    intervals: list[tuple[int, int, tuple[str, ...]]],
-) -> list[tuple[int, int, tuple[str, ...]]]:
+    intervals: list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]],
+) -> list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]]:
     if not intervals:
         return []
     ordered = sorted(intervals)
-    merged: list[tuple[int, int, tuple[str, ...]]] = []
-    for start, end, genes in ordered:
+    merged: list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]] = []
+    for start, end, genes, originals in ordered:
         if merged and start <= merged[-1][1] + 1:
-            previous_start, previous_end, previous_genes = merged[-1]
+            previous_start, previous_end, previous_genes, previous_originals = merged[
+                -1
+            ]
             merged[-1] = (
                 previous_start,
                 max(previous_end, end),
                 tuple(sorted(set(previous_genes) | set(genes))),
+                previous_originals + originals,
             )
         else:
-            merged.append((start, end, genes))
+            merged.append((start, end, genes, originals))
     return merged
 
 
@@ -532,19 +629,23 @@ def build_loci(
     max_gene_size: int,
 ) -> list[Locus]:
     genes = _gene_interval(transcripts)
-    seed_by_loc: dict[tuple[str, int], list[tuple[int, int, tuple[str, ...]]]] = {}
+    seed_by_loc: dict[
+        tuple[str, int],
+        list[tuple[int, int, tuple[str, ...], tuple[tuple[int, int], ...]]],
+    ] = {}
     for gid, (seqid, start, end, strand) in genes.items():
         strand_value = 0 if strand == "+" else 1
         seed_by_loc.setdefault((seqid, strand_value), []).append(
-            (start - st_radius, end + st_radius, (gid,))
+            (start - st_radius, end + st_radius, (gid,), ((start, end),))
         )
     loci: list[Locus] = []
     seed_intervals: dict[tuple[str, int], list[tuple[int, int]]] = {}
     for (seqid, strand), intervals in seed_by_loc.items():
         merged = _merge_intervals(intervals)
-        seed_intervals[(seqid, strand)] = [(start, end) for start, end, _ in merged]
+        seed_intervals[(seqid, strand)] = [(start, end) for start, end, _, _ in merged]
         loci.extend(
-            Locus(seqid, strand, start, end, genes) for start, end, genes in merged
+            Locus(seqid, strand, start, end, genes, originals)
+            for start, end, genes, originals in merged
         )
     by_loc: dict[tuple[str, int], list[Candidate]] = {}
     for candidate in candidates:
@@ -594,76 +695,74 @@ def assign_sites(
 ) -> tuple[
     dict[int, list[Candidate]], dict[int, list[CodonSite]], dict[int, list[CodonSite]]
 ]:
-    seed_index = _build_index(
-        loci, [i for i, locus in enumerate(loci) if locus.seed_genes]
-    )
-    inter_index = _build_index(
-        loci, [i for i, locus in enumerate(loci) if not locus.seed_genes]
-    )
+    index = _build_index(loci)
     loc_candidates: dict[int, list[Candidate]] = {}
     loc_starts: dict[int, list[CodonSite]] = {}
     loc_stops: dict[int, list[CodonSite]] = {}
     for candidate in candidates:
-        index = _locate(seed_index, inter_index, candidate)
-        if index is not None:
-            loc_candidates.setdefault(index, []).append(candidate)
+        locus_index = _locate(index, candidate)
+        if locus_index is not None:
+            loc_candidates.setdefault(locus_index, []).append(candidate)
     for site in starts:
-        index = _locate(seed_index, inter_index, site)
-        if index is not None:
-            loc_starts.setdefault(index, []).append(site)
+        locus_index = _locate(index, site)
+        if locus_index is not None:
+            loc_starts.setdefault(locus_index, []).append(site)
     for site in stops:
-        index = _locate(seed_index, inter_index, site)
-        if index is not None:
-            loc_stops.setdefault(index, []).append(site)
+        locus_index = _locate(index, site)
+        if locus_index is not None:
+            loc_stops.setdefault(locus_index, []).append(site)
     return loc_candidates, loc_starts, loc_stops
 
 
-def _build_index(
-    loci: list[Locus], indices: list[int]
-) -> dict[tuple[str, int], tuple[list[int], list[tuple[int, int, int]]]]:
-    by_loc: dict[tuple[str, int], list[tuple[int, int, int]]] = {}
-    for index in indices:
-        locus = loci[index]
+LocusEntry = tuple[int, int, int, tuple[tuple[int, int], ...]]
+LocusIndex = dict[tuple[str, int], tuple[list[int], list[int], list[LocusEntry]]]
+
+
+def _build_index(loci: list[Locus]) -> LocusIndex:
+    by_loc: dict[tuple[str, int], list[LocusEntry]] = {}
+    for locus_index, locus in enumerate(loci):
         by_loc.setdefault((locus.seqid, locus.strand), []).append(
-            (locus.start, locus.end, index)
+            (locus.start, locus.end, locus_index, locus.seed_intervals)
         )
-    result = {}
+    result: LocusIndex = {}
     for key, values in by_loc.items():
         values.sort()
-        result[key] = ([value[0] for value in values], values)
+        max_ends: list[int] = []
+        current = -1
+        for start, end, _, _ in values:
+            current = max(current, end)
+            max_ends.append(current)
+        result[key] = ([value[0] for value in values], max_ends, values)
     return result
 
 
-def _locate(
-    seed_index: dict[tuple[str, int], tuple[list[int], list[tuple[int, int, int]]]],
-    inter_index: dict[tuple[str, int], tuple[list[int], list[tuple[int, int, int]]]],
-    site: Candidate | CodonSite,
-) -> int | None:
-    index = _find_locus(seed_index, site.seqid, site.strand, site.plus_start)
-    if index is not None:
-        return index
-    return _find_locus(inter_index, site.seqid, site.strand, site.plus_start)
+def _seed_overlap(start: int, end: int, intervals: tuple[tuple[int, int], ...]) -> int:
+    return sum(
+        max(0, min(end, interval_end) - max(start, interval_start) + 1)
+        for interval_start, interval_end in intervals
+    )
 
 
-def _find_locus(
-    by_loc: dict[tuple[str, int], tuple[list[int], list[tuple[int, int, int]]]],
-    seqid: str,
-    strand: int,
-    position: int,
-) -> int | None:
-    entry = by_loc.get((seqid, strand))
+def _locate(index: LocusIndex, site: Candidate | CodonSite) -> int | None:
+    entry = index.get((site.seqid, site.strand))
     if entry is None:
         return None
-    starts, intervals = entry
-    index = bisect_right(starts, position) - 1
-    while index >= 0:
-        start, end, locus_index = intervals[index]
-        if start <= position <= end:
-            return locus_index
-        if end < position:
-            break
-        index -= 1
-    return None
+    starts, max_ends, intervals = entry
+    site_end = site.plus_start + (2 if isinstance(site, CodonSite) else 1)
+    position = bisect_right(starts, site.plus_start) - 1
+    best = None
+    best_overlap = -1
+    while position >= 0 and max_ends[position] >= site.plus_start:
+        locus_start, locus_end, locus_index, seed_intervals = intervals[position]
+        if locus_start <= site.plus_start <= locus_end:
+            value = _seed_overlap(site.plus_start, site_end, seed_intervals)
+            if value > best_overlap or (
+                value == best_overlap and (best is None or locus_index < best)
+            ):
+                best_overlap = value
+                best = locus_index
+        position -= 1
+    return best
 
 
 def build_chains(
@@ -672,6 +771,11 @@ def build_chains(
     starts: list[CodonSite],
     stops: list[CodonSite],
     max_gene_size: int,
+    min_seed_overlap: float,
+    min_intron_length: int,
+    stop_codon_positions: dict[
+        tuple[str, int], tuple[np.ndarray, np.ndarray, np.ndarray]
+    ],
     workers: int,
 ) -> list[Chain]:
     loc_candidates, loc_starts, loc_stops = assign_sites(
@@ -683,22 +787,53 @@ def build_chains(
             loc_candidates.get(index, []),
             loc_starts.get(index, []),
             loc_stops.get(index, []),
+            stop_codon_positions[(locus.seqid, locus.strand)],
         )
         for index, locus in enumerate(loci)
     ]
     if workers <= 1:
         results = [
-            build_locus_chains(locus, cands, starts_, stops_, max_gene_size)
-            for locus, cands, starts_, stops_ in tasks
+            build_locus_chains(
+                locus,
+                cands,
+                starts_,
+                stops_,
+                max_gene_size,
+                min_seed_overlap,
+                min_intron_length,
+                positions,
+            )
+            for locus, cands, starts_, stops_, positions in tasks
         ]
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = list(
                 pool.map(
                     lambda task: build_locus_chains(
-                        task[0], task[1], task[2], task[3], max_gene_size
+                        task[0],
+                        task[1],
+                        task[2],
+                        task[3],
+                        max_gene_size,
+                        min_seed_overlap,
+                        min_intron_length,
+                        task[4],
                     ),
                     tasks,
                 )
             )
-    return [chain for chains in results for chain in chains]
+    seen = set()
+    chains = []
+    for chain in (chain for result in results for chain in result):
+        key = (
+            chain.seqid,
+            chain.strand,
+            chain.start.tx_start,
+            chain.stop.tx_start,
+            tuple(site.tx_start for site in chain.donors),
+            tuple(site.tx_start for site in chain.acceptors),
+        )
+        if key not in seen:
+            seen.add(key)
+            chains.append(chain)
+    return chains

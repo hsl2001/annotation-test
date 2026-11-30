@@ -8,7 +8,6 @@ from surfboard.annotate import (
     assign_transcript_ids,
     build_records,
     chain_to_model,
-    dedup_models,
     filter_seed_overlap,
     filter_single_exon_overlaps,
     group_models,
@@ -24,7 +23,7 @@ from surfboard.sites import (
     collect_occurrences,
     extract_seed_sites,
     scan_start_stop,
-    seed_gene_intervals,
+    stop_positions_by_mod,
 )
 
 
@@ -71,8 +70,7 @@ def run(args: argparse.Namespace) -> None:
             raise ValueError(f"seed seqid {transcript.seqid!r} is absent from FASTA")
     seed_sites, _, single_exon, seed_models = extract_seed_sites(transcripts, genome)
     motif_keys = {(site.motif, site.strand, site.role) for site in seed_sites}
-    seed_intervals = seed_gene_intervals(transcripts)
-    occurrences = collect_occurrences(genome, motif_keys, seed_sites)
+    occurrences = collect_occurrences(genome, motif_keys, seed_sites, args.ss_radius)
     banks = {
         seqid: CwtFeatureBank(codes, radius=args.ss_radius)
         for seqid, codes in genome.items()
@@ -84,7 +82,6 @@ def run(args: argparse.Namespace) -> None:
         args.k,
         args.k_cov,
         args.random_seed,
-        seed_intervals,
     )
     starts, stops = scan_start_stop(genome, candidates, args.st_radius, seed_models)
     loci = build_loci(transcripts, candidates, args.st_radius, args.max_gene_size)
@@ -94,6 +91,9 @@ def run(args: argparse.Namespace) -> None:
         starts,
         stops,
         args.max_gene_size,
+        args.min_seed_overlap,
+        args.min_intron_length,
+        stop_positions_by_mod(genome),
         args.workers,
     )
     intervals = gene_intervals(transcripts)
@@ -106,7 +106,6 @@ def run(args: argparse.Namespace) -> None:
         chain_to_model(chain, genome, seed_models, intervals) for chain in chains
     ]
     models = [model for model in models if validate_model(model, genome)]
-    models = dedup_models(models)
     groups = group_models(models)
     assign_transcript_ids(groups)
     records = build_records(groups)
@@ -134,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k-cov", type=float, default=0.5)
     parser.add_argument("--max-gene-size", type=int, default=100_000)
     parser.add_argument("--min-seed-overlap", type=float, default=0.5)
+    parser.add_argument("--min-intron-length", type=int, default=30)
     parser.add_argument("--random-seed", type=int, default=42)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args(argv)
