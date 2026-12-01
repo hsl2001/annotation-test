@@ -8,13 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import pairwise
 
-from surfboard.gff3 import Span, Transcript, merge, parse_gff3
+from surfboard.gff3 import Span, Transcript, parse_gff3
 
 Loc = tuple[str, str]
 Chain = tuple[str, str, tuple[Span, ...]]
 Locus = tuple[set[Chain], set[Chain]]
 ORDER = (
-    "nt",
     "exon-segment",
     "intron-segment",
     "donor-site",
@@ -23,6 +22,7 @@ ORDER = (
     "stop-site",
     "transcript-CDS-chain",
     "alternative-isoform",
+    "locus",
 )
 
 
@@ -106,29 +106,6 @@ def exact_counts(ref: set, pred: set) -> Counts:
     return Counts(tp, len(pred) - tp, len(ref) - tp)
 
 
-def span_overlap(a: list[Span], b: list[Span]) -> int:
-    overlap = 0
-    i = j = 0
-    while i < len(a) and j < len(b):
-        x0, x1 = a[i]
-        y0, y1 = b[j]
-        overlap += max(0, min(x1, y1) - max(x0, y0) + 1)
-        if x1 <= y1:
-            i += 1
-        else:
-            j += 1
-    return overlap
-
-
-def locus_nt_counts(rchains: set[Chain], pchains: set[Chain]) -> Counts:
-    rcov = merge([span for _, _, spans in rchains for span in spans])
-    pcov = merge([span for _, _, spans in pchains for span in spans])
-    nref = sum(y - x + 1 for x, y in rcov)
-    npred = sum(y - x + 1 for x, y in pcov)
-    tp = span_overlap(rcov, pcov)
-    return Counts(tp, npred - tp, nref - tp)
-
-
 def intron_keys(chains: set[Chain]) -> set[tuple[str, str, int, int]]:
     return {
         (seqid, strand, b + 1, c - 1)
@@ -159,8 +136,8 @@ def score_locus(locus: Locus) -> dict[str, Counts]:
     ri, pi = intron_keys(rchains), intron_keys(pchains)
     is_alt = len(rchains) > 1 or len(pchains) > 1
     chain_counts = exact_counts(rchains, pchains)
+    matched_locus = bool(rchains & pchains)
     result = {
-        "nt": locus_nt_counts(rchains, pchains),
         "exon-segment": exact_counts(
             {(s, d, a, b) for s, d, spans in rchains for a, b in spans},
             {(s, d, a, b) for s, d, spans in pchains for a, b in spans},
@@ -168,6 +145,11 @@ def score_locus(locus: Locus) -> dict[str, Counts]:
         "intron-segment": exact_counts(ri, pi),
         "transcript-CDS-chain": chain_counts,
         "alternative-isoform": chain_counts if is_alt else Counts(0, 0, 0),
+        "locus": Counts(
+            int(matched_locus),
+            int(bool(pchains) and not matched_locus),
+            int(bool(rchains) and not matched_locus),
+        ),
     }
     for site in ("donor", "acceptor"):
         result[f"{site}-site"] = exact_counts(
