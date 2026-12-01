@@ -1,0 +1,185 @@
+================================================================================
+Gene Annotation Run Parameters & Environment Summary
+================================================================================
+
+1. ANNEVO (v2.3.3, commit 42c920f)
+--------------------------------------------------------------------------------
+Environment:
+  - Python: 3.10.22 (.tools/annevo-venv)
+  - Packages: torch 2.1.0+cpu, numba 0.68.1, numpy 1.26.4, biopython 1.88, h5py 3.16.0, pandas 2.3.3
+  - Hardware mode: CPU only (no CUDA GPU available)
+  - Threading env: OMP_NUM_THREADS=8, MKL_NUM_THREADS=8, OPENBLAS_NUM_THREADS=8 (nice -n 10)
+  - Entry script: .tools/ANNEVO/annotation.py (runs prediction.py + decoding.py)
+
+Common parameters:
+  - Input format: uncompressed FASTA (zcat *.fasta.gz -> temporary .fasta)
+  - -t / --threads: 8
+  - --num_workers: 2
+  - --batch_size: 32
+  - -s / --genome_size_threshold: 100 (default, 100 Mb per chunk)
+  - --min_intron_length: 20 (default)
+  - --min_prot_length: 100 (default; decoding thresholds: AVE_THRESHOLD=0.1, MAX_THRESHOLD=0.5, MIN_CDS_LENGTH=300, MIN_CDS_SCORE=0.5)
+  - --comp: False (default)
+  - --tmp_path: /tmp
+  - --show_log: True
+
+Per-species runs (this session):
+  [human]
+    input:  data/truth.human.chr21.fasta.gz (human_21, 46,709,983 bp)
+    output: annevo/annevo.human.chr21.gff3
+    -m:     .tools/ANNEVO/saved_model/ANNEVO_Mammalia.pt
+    -l:     Mammalia (window_size=102400, flank_length=12800, local_pattern_size=32)
+    --overlap_pred: True (step_size=51200)
+
+  [mouse]
+    input:  data/truth.mouse.chr19.fasta.gz (mouse_19, 61,420,004 bp)
+    output: annevo/annevo.mouse.chr19.gff3
+    -m:     .tools/ANNEVO/saved_model/ANNEVO_Mammalia.pt
+    -l:     Mammalia (window_size=102400, flank_length=12800, local_pattern_size=32)
+    --overlap_pred: True (step_size=51200)
+
+  [celegans]
+    input:  data/truth.elegans.chrI.fasta.gz (elegans_I, 15,072,434 bp)
+    output: annevo/annevo.elegans.chrI.gff3
+    -m:     .tools/ANNEVO/saved_model/ANNEVO_Insecta.pt
+    -l:     Insecta (window_size=102400, flank_length=12800, local_pattern_size=32)
+    --overlap_pred: False (step_size=102400)
+    note:   ANNEVO v2.3.x does not ship an Invertebrate model; Insecta was selected for v2.3 consistency.
+
+  [tomato]
+    input:  data/truth.tomato.chr5.fasta.gz (NC_090804.1, 69,564,429 bp)
+    output: annevo/annevo.tomato.chr5.gff3
+    -m:     .tools/ANNEVO/saved_model/ANNEVO_Magnoliopsida.pt
+    -l:     Magnoliopsida (window_size=30720, flank_length=5120, local_pattern_size=32)
+    --overlap_pred: False (step_size=30720)
+
+  [rice]
+    input:  data/truth.rice.chr5.fasta.gz (Chr5, 30,400,764 bp)
+    output: annevo/annevo.rice.chr5.gff3
+    -m:     .tools/ANNEVO/saved_model/ANNEVO_Magnoliopsida.pt
+    -l:     Magnoliopsida (window_size=30720, flank_length=5120, local_pattern_size=32)
+    --overlap_pred: False (step_size=30720)
+
+Pre-existing file in repo:
+  [arabidopsis]
+    output: annevo/annevo.col.chr5.gff3 (Chr5, 30,142,610 bp; generated prior to this session with ANNEVO v2.3.1)
+
+
+2. Helixer (v0.3.8, commit 791c1a3) + HelixerPost (v0.4.0, commit 95f9813)
+--------------------------------------------------------------------------------
+Environment:
+  - Python: 3.10.22 (.tools/helixer-venv)
+  - Packages: tensorflow 2.15.1 (CPU), keras 2.15.0, geenuff 0.4.0, h5py 3.10.0, numpy 1.26.4
+  - Post-processor: .tools/helixer-venv/bin/helixer_post_bin (HelixerPost 0.4.0)
+  - Hardware mode: CPU only (no CUDA GPU available)
+  - Threading env: OMP_NUM_THREADS=8, MKL_NUM_THREADS=8, OPENBLAS_NUM_THREADS=8 (nice -n 10)
+  - Entry script: .tools/helixer-venv/bin/Helixer.py
+
+Common parameters:
+  - --downloaded-model-path: .tools/helixer-models
+  - --compression: gzip (default)
+  - --compression-threads: 1
+  - --post-threads: 8
+  - --post-max-in-flight-mbp: 4.0 (default)
+  - --write-by: 20000000 (default, rounded down to multiple of subsequence_length)
+  - Overlap: enabled (--no-overlap not set; overlap_offset = subsequence_length // 2, overlap_core_length = subsequence_length * 3 // 4)
+  - Post-processing defaults (helixer_post_bin 0.4.0):
+      --window-size 100 --edge-threshold 0.1 --peak-threshold 0.8
+      --min-coding-length 60 --min-intron-length 50 --min-intron-length-u12 30
+  - --temporary-dir: /tmp
+
+Per-species runs (this session):
+  [human]
+    input:  data/truth.human.chr21.fasta.gz (human_21, 46,709,983 bp)
+    output: helixer/helixer.human.chr21.gff3
+    --species human --lineage vertebrate
+    model:  .tools/helixer-models/vertebrate/vertebrate_v0.3_m_0080.h5 (md5: acedf94d7c4f811e877da07844bc58f4)
+    --batch-size: 8
+    subsequence_length: 213840 (overlap_offset=106920, overlap_core_length=160380)
+
+  [mouse]
+    input:  data/truth.mouse.chr19.fasta.gz (mouse_19, 61,420,004 bp)
+    output: helixer/helixer.mouse.chr19.gff3
+    --species mouse --lineage vertebrate
+    model:  .tools/helixer-models/vertebrate/vertebrate_v0.3_m_0080.h5 (md5: acedf94d7c4f811e877da07844bc58f4)
+    --batch-size: 8
+    subsequence_length: 213840 (overlap_offset=106920, overlap_core_length=160380)
+
+  [celegans]
+    input:  data/truth.elegans.chrI.fasta.gz (elegans_I, 15,072,434 bp)
+    output: helixer/helixer.elegans.chrI.gff3
+    --species elegans --lineage invertebrate
+    model:  .tools/helixer-models/invertebrate/invertebrate_v0.3_m_0100.h5 (md5: fdd5a925728cf56e2470d96beeeb797b)
+    --batch-size: 8
+    subsequence_length: 213840 (overlap_offset=106920, overlap_core_length=160380)
+
+  [rice]
+    input:  data/truth.rice.chr5.fasta.gz (Chr5, 30,400,764 bp)
+    output: helixer/helixer.rice.chr5.gff3
+    --species rice --lineage land_plant
+    model:  .tools/helixer-models/land_plant/land_plant_v0.3_a_0080.h5 (md5: f0e00efcbea83c66b69258d11119a691)
+    --batch-size: 8
+    subsequence_length: 64152 (overlap_offset=32076, overlap_core_length=48114)
+
+  [tomato]
+    input:  data/truth.tomato.chr5.fasta.gz (NC_090804.1, 69,564,429 bp)
+    output: helixer/helixer.tomato.chr5.gff3
+    --species tomato --lineage land_plant
+    model:  .tools/helixer-models/land_plant/land_plant_v0.3_a_0080.h5 (md5: f0e00efcbea83c66b69258d11119a691)
+    --batch-size: 16
+    subsequence_length: 64152 (overlap_offset=32076, overlap_core_length=48114)
+
+Pre-existing file in repo:
+  [arabidopsis]
+    output: helixer/helixer.arabidopsis.chr5.gff3 (Chr5, 30,142,610 bp; ##gff-version 3.2.1, ##species truth.col.chr5.fasta)
+
+
+3. AUGUSTUS (v3.5.0, pre-existing outputs in augustus/)
+--------------------------------------------------------------------------------
+Observed GFF3 header settings (no extrinsic hints, both strands):
+  - augustus/augustus-arabidopsis.arabidopsis.chr5.gff3: species=arabidopsis, default transition matrix
+  - augustus/augustus-caenorhabditis.elegans.chrI.gff3: species=caenorhabditis, transition matrix=caenorhabditis_trans_shadow_partial_utr.pbl
+  - augustus/augustus-human.human.chr21.gff3: species=human, default transition matrix
+  - augustus/augustus-human.mouse.chr19.gff3: species=human, default transition matrix
+  - augustus/augustus-rice.arabidopsis.chr5.gff3: species=rice, default transition matrix
+  - augustus/augustus-rice.rice.chr5.gff3: species=rice, default transition matrix
+
+
+4. surfboard (surfboard/__main__.py, all 18 seeds -> surfboard_out/)
+--------------------------------------------------------------------------------
+Environment:
+  - Python: 3.14 (.venv via uv run python -m surfboard)
+  - Packages: numpy, numba, scikit-learn, scipy
+
+Parameters:
+  - --fasta: input truth.*.fasta.gz
+  - --seed-gff3: corresponding prediction in annevo/, helixer/, or augustus/
+  - --output: surfboard_out/surfboard.<seed_basename>.gff3 (18 files total)
+  - --ss-radius: 30 (default)
+  - --workers: 8, 10, 12, or 16 (adjusted to server CPU load across batches)
+
+Seed runs covered:
+  - ANNEVO seeds (6): col.chr5, elegans.chrI, human.chr21, mouse.chr19, rice.chr5, tomato.chr5
+  - Helixer seeds (6): arabidopsis.chr5, elegans.chrI, human.chr21, mouse.chr19, rice.chr5, tomato.chr5
+  - AUGUSTUS seeds (6): augustus-arabidopsis.arabidopsis.chr5, augustus-caenorhabditis.elegans.chrI,
+                        augustus-human.human.chr21, augustus-human.mouse.chr19,
+                        augustus-rice.arabidopsis.chr5, augustus-rice.rice.chr5
+
+
+5. Evaluation (gffcompare v0.12.10) & Plotting
+--------------------------------------------------------------------------------
+gffcompare -> accuracy.csv (216 rows = 36 runs x 6 levels):
+  - Binary: .tools/bin/gffcompare (v0.12.10 Linux_x86_64)
+  - Preprocessing: both reference and query filtered to CDS lines ($3 == "CDS" and strand in {"+", "-"})
+    to unify CDS-only truths (elegans, human, mouse), UTR-bearing truths/predictions, and avoid invalid '?' strands.
+  - Command: .tools/bin/gffcompare -T --no-exon-merge --strict-match -r <ref_cds.gff3> -o <outprefix> <query_cds.gff3>
+  - Levels recorded: base, exon, intron, intron-chain, transcript, locus (Recall=Sensitivity/100, Precision/100, F1=2PR/(P+R))
+
+locus_f1_recall.png:
+  - Source: accuracy.csv filtered to metric == "locus" without surfboard (18 points)
+  - Axes: square 1:1 (0.0-0.92), x = Locus Recall, y = Locus F1, no point text annotations
+
+locus_f1_recall_with_surfboard.png:
+  - Source: accuracy.csv filtered to metric == "locus" across all 36 runs (18 seeds + 18 surfboard)
+  - Axes: square 1:1 (0.0-0.92), x = Locus Recall, y = Locus F1, no point text annotations
+  - surfboard points: hollow marker matching target species shape and colored by seed tool

@@ -1,190 +1,217 @@
 tool,prediction,truth,metric,f1,precision,recall,tp,fp,fn,reference,prediction_count
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.8630590181367047,0.970568695190008,0.7769918093819806,29218,886,8386,37604,30104
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.9090531483054848,0.9840984343702734,0.8446424812293875,24074,389,4428,28502,24463
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.9225689474186468,0.9879818501410293,0.8652799656308177,24169,294,3763,27932,24463
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.9157874762808349,0.986428483832727,0.8545879519779014,24131,332,4106,28237,24463
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.7406730836787747,0.9344087927672399,0.6134776536312849,5271,370,3321,8592,5641
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.7607782754759238,0.9634816521893281,0.628541690759801,5435,206,3212,8647,5641
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.6529404195084287,0.8994859067541217,0.5124734875265125,5074,567,4827,9901,5641
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.40115579099446186,0.8668054110301769,0.26096491228070173,833,128,2359,3192,961
-annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.745262230057294,0.9013859275053305,0.635236664162284,5073,555,2913,7986,5628
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon-segment,0.6339116990207868,0.888728323699422,0.49265687583444595,1845,231,1900,3745,2076
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-segment,0.6240302743614002,0.9025725232621784,0.47686524002313474,1649,178,1809,3458,1827
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,donor-site,0.8553877655490146,0.9146141215106732,0.8033653846153846,1671,156,409,2080,1827
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,acceptor-site,0.766415008007321,0.9168035030103996,0.6584119496855346,1675,152,869,2544,1827
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,start-site,0.5487804878048781,0.7228915662650602,0.44226044226044225,180,69,227,407,249
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,stop-site,0.25998645903859174,0.7710843373493976,0.1563517915309446,192,57,1036,1228,249
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript-CDS-chain,0.11724137931034483,0.6144578313253012,0.06480304955527319,153,96,2208,2361,249
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,alternative-isoform,0.0908353609083536,0.691358024691358,0.04861111111111111,112,50,2192,2304,162
-annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.6993006993006993,0.6550218340611353,0.75,150,79,50,200,229
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon-segment,0.7748286072505135,0.8271914336162215,0.7287004515805319,14523,3034,5407,19930,17557
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-segment,0.8053134080531341,0.8504754839144804,0.7647058823529411,12610,2217,3880,16490,14827
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,donor-site,0.8684448462929476,0.9069265529102314,0.8330958428845796,13447,1380,2694,16141,14827
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,acceptor-site,0.8599651365485182,0.8983610979968976,0.8247167358058325,13320,1507,2831,16151,14827
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,start-site,0.6055511498810467,0.6992673992673992,0.533986013986014,1909,821,1666,3575,2730
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,stop-site,0.7040552200172563,0.7472527472527473,0.6655791190864601,2040,690,1025,3065,2730
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript-CDS-chain,0.3213038416763679,0.4043956043956044,0.26653790439401254,1104,1626,3038,4142,2730
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,alternative-isoform,0.1367104058590174,0.222001982160555,0.09876543209876543,224,785,2044,2268,1009
-annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.4233128834355828,0.43966547192353644,0.4081330868761553,1104,1407,1601,2705,2511
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,exon-segment,0.7831955922865014,0.9152269556819401,0.6844555011636305,8529,790,3932,12461,9319
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron-segment,0.8340385519511049,0.949678800856531,0.7435037720033529,7096,376,2448,9544,7472
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,donor-site,0.8597018514065882,0.9570396145610278,0.7803360977738979,7151,321,2013,9164,7472
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,acceptor-site,0.8535944590398854,0.9566381156316917,0.7705907718844329,7148,324,2128,9276,7472
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,start-site,0.6259220231822972,0.8040064970221982,0.5124223602484472,1485,362,1413,2898,1847
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,stop-site,0.6683859875349237,0.8419057931781266,0.5541696364932288,1555,292,1251,2806,1847
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,transcript-CDS-chain,0.5227229869884971,0.750406063887385,0.4010416666666667,1386,461,2070,3456,1847
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,alternative-isoform,0.3365330321852061,0.7376237623762376,0.21799561082662766,298,106,1069,1367,404
-annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,locus,0.6331198536139067,0.7587719298245614,0.543171114599686,1384,440,1164,2548,1824
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon-segment,0.660640659689185,0.8749159946236559,0.5306735962498726,10415,1489,9211,19626,11904
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-segment,0.7047382578108835,0.8890164961369805,0.5837389456365256,8515,1063,6072,14587,9578
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,donor-site,0.7277194735965351,0.9121946126539987,0.6053069142302896,8737,841,5697,14434,9578
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,acceptor-site,0.7241164500186885,0.9102108999791189,0.6011999172470864,8718,860,5783,14501,9578
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,start-site,0.5429052159282108,0.8323301805674979,0.40282979608822306,1936,390,2870,4806,2326
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,stop-site,0.5718629076838032,0.8895098882201203,0.42138492871690425,2069,257,2841,4910,2326
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript-CDS-chain,0.4463336875664187,0.7222699914015477,0.3229527104959631,1680,646,3522,5202,2326
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,alternative-isoform,0.4156510583707505,0.6908315565031983,0.29724770642201837,324,145,766,1090,469
-annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.48844308765808986,0.7298001737619462,0.367052654577234,1680,622,2897,4577,2302
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon-segment,0.6866069524418853,0.9474690994702767,0.5383779264214047,6439,357,5521,11960,6796
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-segment,0.6926412140190292,0.9554743312842665,0.5432133748937376,5751,268,4836,10587,6019
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,donor-site,0.8986444855206408,0.9692639973417512,0.8376166547020818,5834,185,1131,6965,6019
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,acceptor-site,0.8137575715379796,0.9709254028908456,0.7003835091083414,5844,175,2500,8344,6019
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,start-site,0.6663201663201663,0.824967824967825,0.5588491717523976,641,136,506,1147,777
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,stop-site,0.30814613115498074,0.8738738738738738,0.18705234159779616,679,98,2951,3630,777
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript-CDS-chain,0.14860938148609382,0.6911196911196911,0.08325581395348837,537,240,5913,6450,777
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,alternative-isoform,0.1195114858970631,0.7123050259965338,0.06522774162831296,411,166,5890,6301,577
-annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.7350309704060565,0.7129506008010681,0.7585227272727273,534,215,170,704,749
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.8542259272819444,0.9078419634839868,0.8065897244973939,30331,3079,7273,37604,33410
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.9014448997196464,0.9240291798688379,0.8799382499473721,25080,2062,3422,28502,27142
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.9285325198823401,0.9420455382801562,0.9154016898181297,25569,1573,2363,27932,27142
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.9219018039328988,0.9404981209932946,0.9040266317243333,25527,1615,2710,28237,27142
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.7426648721399731,0.8803446075303127,0.6422253258845437,5518,750,3074,8592,6268
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.7428762990278244,0.8838544990427568,0.6406846305076905,5540,728,3107,8647,6268
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.5919970313562991,0.7635609444798979,0.48338551661448337,4786,1482,5115,9901,6268
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.31506535198349,0.6166965888689407,0.21157991992608563,687,427,2560,3247,1114
-helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.6754639757250723,0.7725585149313963,0.600050150451354,4786,1409,3190,7976,6195
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon-segment,0.5660124140244925,0.7612815884476535,0.4504672897196262,1687,529,2058,3745,2216
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-segment,0.5459538630538264,0.7440119760479041,0.4311740890688259,1491,513,1967,3458,2004
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,donor-site,0.7810969637610186,0.7959081836327345,0.7668269230769231,1595,409,485,2080,2004
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,acceptor-site,0.706684256816183,0.8018962075848304,0.6316823899371069,1607,397,937,2544,2004
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,start-site,0.39095315024232635,0.5707547169811321,0.2972972972972973,121,91,286,407,212
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,stop-site,0.20694444444444443,0.7028301886792453,0.12133550488599348,149,63,1079,1228,212
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript-CDS-chain,0.04741546832491255,0.28773584905660377,0.02583650995340957,61,151,2300,2361,212
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,alternative-isoform,0.044751830756712775,0.35714285714285715,0.023871527777777776,55,99,2249,2304,154
-helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.305,0.305,0.305,61,139,139,200,200
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon-segment,0.5797398041222044,0.5634589884447813,0.5969894631209233,11898,9218,8032,19930,21116
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-segment,0.5583151436493422,0.5435331954973581,0.5739235900545785,9464,7948,7026,16490,17412
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,donor-site,0.7219622686495991,0.6956122214564668,0.7503872126881853,12112,5300,4029,16141,17412
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,acceptor-site,0.7373595924083067,0.7106593154146565,0.7661445111757786,12374,5038,3777,16151,17412
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,start-site,0.6132710537161699,0.6025917926565875,0.6243356643356643,2232,1472,1343,3575,3704
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,stop-site,0.7079332249963067,0.6468682505399568,0.7817292006525286,2396,1308,669,3065,3704
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript-CDS-chain,0.1300025490695896,0.1376889848812095,0.12312892322549493,510,3194,3632,4142,3704
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,alternative-isoform,0.05414098097024926,0.06979958534899793,0.044220665499124345,101,1346,2183,2284,1447
-helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.17031223910502588,0.1599749058971142,0.18207782934666192,510,2678,2291,2801,3188
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,exon-segment,0.7012295601470402,0.7404961627699447,0.6659176631088998,8298,2908,4163,12461,11206
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron-segment,0.7574937896770632,0.8004900245012251,0.7188809723386421,6861,1710,2683,9544,8571
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,donor-site,0.8075556808570623,0.8354917745887295,0.7814273243125273,7161,1410,2003,9164,8571
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,acceptor-site,0.8011430492519751,0.8340917045852293,0.7706985769728332,7149,1422,2127,9276,8571
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,start-site,0.5234050243990602,0.5495256166982923,0.4996549344375431,1448,1187,1450,2898,2635
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,stop-site,0.5377687925013784,0.5552182163187855,0.5213827512473271,1463,1172,1343,2806,2635
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,transcript-CDS-chain,0.368740765063208,0.42618595825426947,0.32494212962962965,1123,1512,2333,3456,2635
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,alternative-isoform,0.21587301587301588,0.4154786150712831,0.14581844174410294,204,287,1195,1399,491
-helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,locus,0.44012563800549664,0.4390912651782217,0.4411648957103503,1121,1432,1420,2541,2553
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon-segment,0.6406941738976447,0.7613636363636364,0.5530418832161419,10854,3402,8772,19626,14256
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-segment,0.6817530127484791,0.7840463458110517,0.6030712278055803,8797,2423,5790,14587,11220
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,donor-site,0.7250331332345833,0.8288770053475936,0.6443120410142719,9300,1920,5134,14434,11220
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,acceptor-site,0.7269546285136659,0.8332442067736185,0.6447141576443004,9349,1871,5152,14501,11220
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,start-site,0.5414435093088498,0.6992753623188406,0.44173949230129006,2123,913,2683,4806,3036
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,stop-site,0.5685879687893279,0.7440711462450593,0.460081466395112,2259,777,2651,4910,3036
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript-CDS-chain,0.38091769847050255,0.516798418972332,0.3016147635524798,1569,1467,3633,5202,3036
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,alternative-isoform,0.2751433038040646,0.37822349570200575,0.21621621621621623,264,434,957,1221,698
-helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.4212645992750705,0.5414078674948241,0.34475939353988133,1569,1329,2982,4551,2898
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon-segment,0.6165141519472228,0.847571679344646,0.4844481605351171,5794,1042,6166,11960,6836
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-segment,0.6159904534606205,0.8362222582212863,0.4875791064513082,5162,1011,5425,10587,6173
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,donor-site,0.8366570254224387,0.8903288514498623,0.7890882986360374,5496,677,1469,6965,6173
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,acceptor-site,0.7650340979541228,0.8995626113721044,0.6655081495685522,5553,620,2791,8344,6173
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,start-site,0.4740331491712707,0.6470588235294118,0.37401918047079336,429,234,718,1147,663
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,stop-site,0.26275331935709295,0.8506787330316742,0.15537190082644628,564,99,3066,3630,663
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript-CDS-chain,0.06720089976100098,0.36048265460030166,0.03705426356589147,239,424,6211,6450,663
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,alternative-isoform,0.054093567251461985,0.3451492537313433,0.029346446700507615,185,351,6119,6304,536
-helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.35805243445692886,0.3734375,0.34388489208633094,239,401,456,695,640
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.6917916149364912,0.6276535828784334,0.7705297308796937,28975,17189,8629,37604,46164
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.7246584769462787,0.6218369141851992,0.8682197740509437,24746,15049,3756,28502,39795
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.7496862403472766,0.6379444653850986,0.9088858656737792,25387,14408,2545,27932,39795
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.7498530103480715,0.6409599195878879,0.9033183411835535,25507,14288,2730,28237,39795
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.6543680235278391,0.768566493955095,0.5697160148975792,4895,1474,3697,8592,6369
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.6782099094299414,0.7994975663369446,0.5888747542500289,5092,1277,3555,8647,6369
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.4516287645974186,0.5768566493955095,0.3710736289263711,3674,2695,6227,9901,6369
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.18295831796385098,0.3560660445082556,0.12310747083643583,496,897,3533,4029,1393
-augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.5340504397121884,0.5818815331010453,0.4934855607790463,3674,2640,3771,7445,6314
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon-segment,0.8295266468056934,0.8421134260455979,0.8173105870546914,16289,3054,3641,19930,19343
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-segment,0.8697815869505114,0.881342215028326,0.8585203153426318,14157,1906,2333,16490,16063
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,donor-site,0.8994534840392497,0.9016373031189691,0.897280218078186,14483,1580,1658,16141,16063
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,acceptor-site,0.9151300676724405,0.9176368050799976,0.9126369884217695,14740,1323,1411,16151,16063
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,start-site,0.6255288110867979,0.6536585365853659,0.5997202797202797,2144,1136,1431,3575,3280
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,stop-site,0.7899133175728921,0.7640243902439025,0.8176182707993475,2506,774,559,3065,3280
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript-CDS-chain,0.43222850983562383,0.48902439024390243,0.3872525350072429,1604,1676,2538,4142,3280
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,alternative-isoform,0.23224992111076048,0.3569350145489816,0.17212347988774557,368,663,1770,2138,1031
-augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.5500085778006519,0.5288683602771362,0.5729092208720514,1603,1428,1195,2798,3031
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon-segment,0.41279317697228146,0.4413373860182371,0.387716955941255,1452,1838,2293,3745,3290
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-segment,0.39474527395065684,0.4425287356321839,0.3562753036437247,1232,1552,2226,3458,2784
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,donor-site,0.5834703947368421,0.509698275862069,0.6822115384615385,1419,1365,661,2080,2784
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,acceptor-site,0.5296546546546547,0.5068247126436781,0.5546383647798742,1411,1373,1133,2544,2784
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,start-site,0.19058050383351588,0.17193675889328064,0.21375921375921375,87,419,320,407,506
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,stop-site,0.1303344867358708,0.22332015810276679,0.09201954397394137,113,393,1115,1228,506
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript-CDS-chain,0.023020579002441578,0.06521739130434782,0.01397712833545108,33,473,2328,2361,506
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,alternative-isoform,0.0177347843611447,0.13496932515337423,0.009490940465918895,22,141,2296,2318,163
-augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.10107197549770292,0.06932773109243698,0.1864406779661017,33,443,144,177,476
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon-segment,0.4895868897234551,0.5874985368137656,0.4196488294314381,5019,3524,6941,11960,8543
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-segment,0.47992793198581163,0.5940897686088653,0.4025691886275621,4262,2912,6325,10587,7174
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,donor-site,0.6935426833580876,0.6834402007248397,0.7039483129935391,4903,2271,2062,6965,7174
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,acceptor-site,0.628431498904498,0.6796766099804851,0.5843720038350911,4876,2298,3468,8344,7174
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,start-site,0.2631160572337043,0.24178232286340395,0.2885789014821273,331,1038,816,1147,1369
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,stop-site,0.17243448689737947,0.3148283418553689,0.118732782369146,431,938,3199,3630,1369
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript-CDS-chain,0.03401969561324977,0.09715120525931337,0.02062015503875969,133,1236,6317,6450,1369
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,alternative-isoform,0.02364134352025371,0.1353135313531353,0.012952140262201864,82,524,6249,6331,606
-augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.14409534127843987,0.1074313408723748,0.21875,133,1105,475,608,1238
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.5157845342308377,0.6586766954581147,0.4238378895862142,15938,8259,21666,37604,24197
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.5868502444377931,0.6803775505482811,0.5159287067574205,14705,6908,13797,28502,21613
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.675022706630336,0.7737010132790451,0.59866819418588,16722,4891,11210,27932,21613
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.691875626880642,0.7978994123906908,0.6107235187874066,17245,4368,10992,28237,21613
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.20633500357909806,0.44620743034055727,0.13419459962756053,1153,1431,7439,8592,2584
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.3208975158044698,0.6973684210526315,0.2083959754828264,1802,782,6845,8647,2584
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.056868241890268324,0.13738390092879257,0.035854964145035854,355,2229,9546,9901,2584
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.008305885722468853,0.022376543209876542,0.005099349393353262,29,1267,5658,5687,1296
-augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.0834606794404608,0.13765025203567274,0.059885290148448046,355,2224,5573,5928,2579
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon-segment,0.5045030248282281,0.5451049985211476,0.46953021502089065,9215,7690,10411,19626,16905
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-segment,0.5356807172294122,0.5666539196940726,0.5079180091862617,7409,5666,7178,14587,13075
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,donor-site,0.6314297139118107,0.664244741873805,0.6017043092697797,8685,4390,5749,14434,13075
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,acceptor-site,0.6326515810850014,0.667151051625239,0.6015447210537205,8723,4352,5778,14501,13075
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,start-site,0.49421028253821214,0.5571801566579635,0.4440282979608822,2134,1696,2672,4806,3830
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,stop-site,0.5164759725400457,0.5892950391644909,0.45967413441955196,2257,1573,2653,4910,3830
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript-CDS-chain,0.21966341895482727,0.2590078328981723,0.1906958861976163,992,2838,4210,5202,3830
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,alternative-isoform,0.07372605710155403,0.11778290993071594,0.05365597054182009,102,764,1799,1901,866
-augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.25283547852682553,0.26495726495726496,0.2417743114794053,992,2752,3111,4103,3744
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.6735804187692129,0.5973745396185264,0.7720721199872354,29033,19568,8571,37604,48601
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.7022608794197642,0.5889047279638869,0.8696582695951162,24787,17303,3715,28502,42090
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.7447709783803591,0.6305313578040851,0.9095660890734641,25406,14887,2526,27932,40293
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.7332137475783884,0.616362671298977,0.9047349222651131,25547,15901,2690,28237,41448
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.6543680235278391,0.768566493955095,0.5697160148975792,4895,1474,3697,8592,6369
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.621973476091982,0.6561417019638044,0.5911876951543888,5112,2679,3535,8647,7791
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.40642242330611345,0.44789006445336255,0.371982628017372,3683,4540,6218,9901,8223
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.22757160369998886,0.24649927571221633,0.21134340716207825,1021,3121,3810,4831,4142
-surfboard (augustus seed),surfboard.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.5346318773166655,0.5825150459296801,0.49402283411685693,3678,2636,3767,7445,6314
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.8337215356369715,0.8599005143858459,0.8090894585682374,30425,4957,7179,37604,35382
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.8753001774962587,0.8683192929153432,0.8823942179496176,25150,3814,3352,28502,28964
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.9226169032351034,0.9284367749419954,0.9168695403121867,25610,1974,2322,27932,27584
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.9037486977557254,0.9012184814762643,0.9062931614548287,25591,2805,2646,28237,28396
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.7426648721399731,0.8803446075303127,0.6422253258845437,5518,750,3074,8592,6268
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.6968958840796952,0.7576045627376425,0.6451948652711923,5579,1785,3068,8647,7364
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.5460421864368338,0.6224951519069166,0.48631451368548634,4815,2920,5086,9901,7735
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.3441822620016273,0.3765578635014837,0.31693306693306694,1269,2101,2735,4004,3370
-surfboard (helixer seed),surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.6787100416343236,0.7762711864406779,0.6029338014042126,4809,1386,3167,7976,6195
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon-segment,0.8432991770792799,0.9205235503256458,0.7780289330922242,29257,2526,8347,37604,31783
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-segment,0.8838820855026766,0.9255547876833294,0.8458002947161603,24107,1939,4395,28502,26046
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,donor-site,0.9168657791936891,0.9747197806628498,0.8654947730201918,24175,627,3757,27932,24802
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,acceptor-site,0.898032000892011,0.944787674982404,0.85568580231611,24162,1412,4075,28237,25574
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,start-site,0.7406730836787747,0.9344087927672399,0.6134776536312849,5271,370,3321,8592,5641
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,stop-site,0.716117577431446,0.8300304878048781,0.6296981612119811,5445,1115,3202,8647,6560
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript-CDS-chain,0.604867019694175,0.7360266434984072,0.5133824866175134,5083,1823,4818,9901,6906
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,alternative-isoform,0.4309586631486368,0.5015353121801432,0.37779491133384735,1470,1461,2421,3891,2931
-surfboard (annevo seed),surfboard.annevo.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.7454091376524167,0.9015636105188344,0.6353618832957676,5074,554,2912,7986,5628
+annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.9292775093934513,0.977,0.8859999999999999,,,,,
+annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.9120131075914801,0.972,0.8590000000000001,,,,34104,30104
+annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.9278667383127351,0.98,0.8809999999999999,,,,27198,24463
+annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.777115987460815,0.925,0.67,4109,331,2022,6131,4440
+annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.7815732165206508,0.917,0.6809999999999999,5170,471,2418,7588,5641
+annevo,annevo/annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.8691244979919679,0.917,0.826,5169,472,1086,6255,5641
+annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,base,0.871578947368421,0.92,0.828,,,,,
+annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon,0.6484285714285715,0.89,0.51,,,,3720,2076
+annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron,0.6242478260869565,0.903,0.47700000000000004,,,,3458,1827
+annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-chain,0.09047335423197492,0.589,0.049,109,76,2108,2217,185
+annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript,0.1210634005763689,0.627,0.067,156,93,2179,2335,249
+annevo,annevo/annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.6745910095799558,0.627,0.73,154,95,57,211,249
+annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,base,0.9302169709989259,0.958,0.904,,,,,
+annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon,0.7809375,0.833,0.735,,,,19914,17557
+annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron,0.8052631578947368,0.85,0.765,,,,16490,14827
+annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-chain,0.3435195530726257,0.43,0.28600000000000003,1145,1515,2859,4004,2660
+annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript,0.3359144079885877,0.42200000000000004,0.27899999999999997,1151,1579,2971,4122,2730
+annevo,annevo/annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.41070559610705604,0.42200000000000004,0.4,1151,1579,1726,2877,2730
+annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,base,0.8755373219373219,0.919,0.836,,,,,
+annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,exon,0.8606624203821657,0.9129999999999999,0.8140000000000001,,,,10465,9319
+annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron,0.8884141414141413,0.9390000000000001,0.843,,,,8316,7472
+annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron-chain,0.6506139053254438,0.807,0.545,1179,282,984,2163,1461
+annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,transcript,0.6419499241274658,0.765,0.5529999999999999,1413,434,1143,2556,1847
+annevo,annevo/annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,locus,0.7277724468814257,0.765,0.6940000000000001,1412,435,622,2034,1847
+annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,base,0.6067117181883537,0.9440000000000001,0.447,,,,,
+annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon,0.666787023977433,0.882,0.536,,,,19618,11904
+annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron,0.7049232858112695,0.889,0.584,,,,14587,9578
+annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-chain,0.4401536983669549,0.725,0.316,1260,477,2725,3985,1737
+annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript,0.46256007393715337,0.747,0.335,1738,588,3455,5193,2326
+annevo,annevo/annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.5011014234875445,0.747,0.377,1738,588,2866,4604,2326
+annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,base,0.9336308186195826,0.963,0.9059999999999999,,,,,
+annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon,0.6982689747003994,0.95,0.552,,,,11930,6796
+annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron,0.6923431241655541,0.955,0.5429999999999999,,,,10587,6019
+annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-chain,0.13257682619647354,0.721,0.073,454,176,5745,6199,630
+annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript,0.15337027707808562,0.708,0.086,550,227,5869,6419,777
+annevo,annevo/annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.739073598919649,0.708,0.773,547,230,161,708,777
+helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.9594976550286607,0.961,0.958,,,,,
+helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.902419944598338,0.9109999999999999,0.894,,,,34104,33410
+helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.9159989082969433,0.917,0.915,,,,27198,27142
+helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.6738623718887261,0.762,0.604,3705,1159,2426,6131,4864
+helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.7040872624912033,0.778,0.643,4878,1390,2710,7588,6268
+helixer,helixer/helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.7789987163029526,0.778,0.78,4878,1390,1377,6255,6268
+helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,base,0.8094132841328414,0.867,0.759,,,,,
+helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon,0.5817878542510121,0.7659999999999999,0.469,,,,3720,2216
+helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron,0.5458110638297873,0.7440000000000001,0.431,,,,3458,2004
+helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-chain,0.04421052631578947,0.28,0.024,53,136,2164,2217,189
+helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript,0.04956838905775077,0.302,0.027000000000000003,64,148,2271,2335,212
+helixer,helixer/helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.30249917355371897,0.302,0.303,64,148,147,211,212
+helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,base,0.9258252427184466,0.894,0.96,,,,,
+helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon,0.5909822485207101,0.574,0.609,,,,19914,21116
+helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron,0.5580698299015219,0.5429999999999999,0.574,,,,16490,17412
+helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-chain,0.1356923076923077,0.147,0.126,505,2927,3499,4004,3432
+helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript,0.13809386281588448,0.146,0.131,540,3164,3582,4122,3704
+helixer,helixer/helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.16435928143712575,0.146,0.188,540,3164,2337,2877,3704
+helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,base,0.818463042150275,0.813,0.8240000000000001,,,,,
+helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,exon,0.7640470588235294,0.738,0.792,,,,10465,11206
+helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron,0.7958190954773868,0.784,0.8079999999999999,,,,8316,8571
+helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron-chain,0.4660998937300743,0.516,0.425,919,862,1244,2163,1781
+helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,transcript,0.4404040862656073,0.434,0.447,1143,1492,1413,2556,2635
+helixer,helixer/helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,locus,0.48939497487437184,0.434,0.561,1142,1493,892,2034,2635
+helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,base,0.6483125000000001,0.902,0.506,,,,,
+helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon,0.6504707646176912,0.772,0.562,,,,19618,14256
+helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron,0.681689978370584,0.784,0.603,,,,14587,11220
+helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-chain,0.35917241379310344,0.504,0.27899999999999997,1111,1092,2874,3985,2203
+helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript,0.39869158878504674,0.54,0.316,1640,1396,3553,5193,3036
+helixer,helixer/helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.42910714285714285,0.54,0.35600000000000004,1640,1396,2964,4604,3036
+helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,base,0.8835304054054054,0.951,0.825,,,,,
+helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon,0.6326092715231788,0.858,0.501,,,,11930,6836
+helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron,0.6162658610271904,0.836,0.488,,,,10587,6173
+helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-chain,0.06567804878048782,0.374,0.036000000000000004,222,372,5977,6199,594
+helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript,0.074324200913242,0.397,0.040999999999999995,263,400,6156,6419,663
+helixer,helixer/helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.38355989583333333,0.397,0.371,263,400,445,708,663
+augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.8492099767981438,0.757,0.9670000000000001,,,,,
+augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.7226883029073699,0.628,0.851,,,,34104,46164
+augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.7282927152317882,0.613,0.897,,,,27198,39795
+augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.5121644100580272,0.5670000000000001,0.467,2863,2186,3268,6131,5049
+augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.5532807174887893,0.606,0.509,3859,2510,3729,7588,6369
+augustus,augustus/augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.6114505314799674,0.606,0.617,3859,2510,2396,6255,6369
+augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,base,0.936172984516818,0.919,0.9540000000000001,,,,,
+augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon,0.8378281622911694,0.85,0.826,,,,19914,19343
+augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron,0.8693479010925819,0.8809999999999999,0.858,,,,16490,16063
+augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-chain,0.4737655601659751,0.545,0.419,1676,1400,2328,4004,3076
+augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript,0.46036441586280813,0.52,0.413,1704,1576,2418,4122,3280
+augustus,augustus/augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.5536690647482015,0.52,0.5920000000000001,1703,1577,1174,2877,3280
+augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,base,0.6018187702265372,0.518,0.718,,,,,
+augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon,0.4219574468085106,0.444,0.402,,,,3720,3290
+augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron,0.3947634543178974,0.44299999999999995,0.35600000000000004,,,,3458,2784
+augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-chain,0.01538709677419355,0.053,0.009000000000000001,19,338,2198,2217,357
+augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript,0.026247191011235956,0.073,0.016,37,469,2298,2335,506
+augustus,augustus/augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.10302419354838709,0.073,0.175,37,469,174,211,506
+augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,base,0.6152525096525097,0.503,0.792,,,,,
+augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon,0.499185546875,0.593,0.431,,,,11930,8543
+augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron,0.4802046138415246,0.594,0.40299999999999997,,,,10587,7174
+augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-chain,0.02587155963302752,0.094,0.015,95,911,6104,6199,1006
+augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript,0.03940298507462686,0.11,0.024,151,1218,6268,6419,1369
+augustus,augustus/augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.14507739938080494,0.11,0.213,151,1218,557,708,1369
+augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.6901130495464062,0.8540000000000001,0.579,,,,,
+augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.5500617828773168,0.6629999999999999,0.47,,,,34104,24197
+augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.5961175496688741,0.6729999999999999,0.535,,,,27198,21613
+augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.07583333333333335,0.14,0.052000000000000005,316,1935,5815,6131,2251
+augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.08374774774774774,0.166,0.055999999999999994,428,2156,7160,7588,2584
+augustus,augustus/augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.09647863247863249,0.166,0.068,428,2156,5827,6255,2584
+augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,base,0.7833490445859873,0.821,0.7490000000000001,,,,,
+augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon,0.5156412729026038,0.557,0.48,,,,19618,16905
+augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron,0.5358809302325581,0.5670000000000001,0.508,,,,14587,13075
+augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-chain,0.1677413793103448,0.207,0.141,561,2149,3424,3985,2710
+augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript,0.242841046277666,0.28600000000000003,0.21100000000000002,1096,2734,4097,5193,3830
+augustus,augustus/augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.2598015267175573,0.28600000000000003,0.23800000000000002,1096,2734,3508,4604,3830
+surfboard (annevo seed),surfboard_out/surfboard.annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.9288249194414607,0.976,0.8859999999999999,,,,,
+surfboard (annevo seed),surfboard_out/surfboard.annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.8899214365881033,0.922,0.86,,,,34104,31783
+surfboard (annevo seed),surfboard_out/surfboard.annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.9010782029950083,0.9209999999999999,0.882,,,,27198,26046
+surfboard (annevo seed),surfboard_out/surfboard.annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.696103299856528,0.722,0.672,4118,1587,2013,6131,5705
+surfboard (annevo seed),surfboard_out/surfboard.annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.71493370551291,0.75,0.6829999999999999,5179,1727,2409,7588,6906
+surfboard (annevo seed),surfboard_out/surfboard.annevo.col.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.869677752293578,0.917,0.8270000000000001,5170,470,1085,6255,5640
+surfboard (annevo seed),surfboard_out/surfboard.annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,base,0.8706804123711339,0.9179999999999999,0.828,,,,,
+surfboard (annevo seed),surfboard_out/surfboard.annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon,0.6438056562726614,0.867,0.512,,,,3720,2138
+surfboard (annevo seed),surfboard_out/surfboard.annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron,0.6187542435424354,0.877,0.478,,,,3458,1884
+surfboard (annevo seed),surfboard_out/surfboard.annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-chain,0.09065420560747663,0.485,0.05,111,118,2106,2217,229
+surfboard (annevo seed),surfboard_out/surfboard.annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript,0.12076441515650743,0.539,0.068,158,135,2177,2335,293
+surfboard (annevo seed),surfboard_out/surfboard.annevo.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.6745910095799558,0.627,0.73,154,95,57,211,249
+surfboard (annevo seed),surfboard_out/surfboard.annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,base,0.9293279569892474,0.955,0.905,,,,,
+surfboard (annevo seed),surfboard_out/surfboard.annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon,0.7560475875743555,0.775,0.738,,,,19914,19014
+surfboard (annevo seed),surfboard_out/surfboard.annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron,0.7759175257731958,0.784,0.768,,,,16490,16154
+surfboard (annevo seed),surfboard_out/surfboard.annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-chain,0.29719663865546225,0.307,0.28800000000000003,1155,2612,2849,4004,3767
+surfboard (annevo seed),surfboard_out/surfboard.annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript,0.29212307692307693,0.303,0.282,1161,2676,2961,4122,3837
+surfboard (annevo seed),surfboard_out/surfboard.annevo.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.4141809408926417,0.426,0.40299999999999997,1159,1564,1718,2877,2723
+surfboard (annevo seed),surfboard_out/surfboard.annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,base,0.874628636622932,0.917,0.836,,,,,
+surfboard (annevo seed),surfboard_out/surfboard.annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,exon,0.8388421679571173,0.863,0.816,,,,10465,9886
+surfboard (annevo seed),surfboard_out/surfboard.annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron,0.8621449275362317,0.88,0.845,,,,8316,7991
+surfboard (annevo seed),surfboard_out/surfboard.annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron-chain,0.5852789115646257,0.628,0.5479999999999999,1186,703,977,2163,1889
+surfboard (annevo seed),surfboard_out/surfboard.annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,transcript,0.5880406779661017,0.624,0.556,1420,855,1136,2556,2275
+surfboard (annevo seed),surfboard_out/surfboard.annevo.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,locus,0.7287748117727583,0.7659999999999999,0.695,1413,434,621,2034,1847
+surfboard (annevo seed),surfboard_out/surfboard.annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,base,0.6062980561555077,0.9420000000000001,0.447,,,,,
+surfboard (annevo seed),surfboard_out/surfboard.annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon,0.6527158509861213,0.8320000000000001,0.537,,,,19618,12673
+surfboard (annevo seed),surfboard_out/surfboard.annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron,0.6859476661951909,0.8290000000000001,0.585,,,,14587,10297
+surfboard (annevo seed),surfboard_out/surfboard.annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-chain,0.4024585253456221,0.551,0.317,1264,1031,2721,3985,2295
+surfboard (annevo seed),surfboard_out/surfboard.annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript,0.43096911608093713,0.604,0.335,1742,1142,3451,5193,2884
+surfboard (annevo seed),surfboard_out/surfboard.annevo.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.502209591474245,0.748,0.37799999999999995,1741,585,2863,4604,2326
+surfboard (annevo seed),surfboard_out/surfboard.annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,base,0.9326898768077129,0.961,0.9059999999999999,,,,,
+surfboard (annevo seed),surfboard_out/surfboard.annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon,0.6945920431557654,0.9279999999999999,0.555,,,,11930,6995
+surfboard (annevo seed),surfboard_out/surfboard.annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron,0.6872542372881356,0.93,0.545,,,,10587,6210
+surfboard (annevo seed),surfboard_out/surfboard.annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-chain,0.13165373134328362,0.596,0.07400000000000001,460,312,5739,6199,772
+surfboard (annevo seed),surfboard_out/surfboard.annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript,0.1521242774566474,0.605,0.087,556,363,5863,6419,919
+surfboard (annevo seed),surfboard_out/surfboard.annevo.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.739073598919649,0.708,0.773,547,230,161,708,777
+surfboard (helixer seed),surfboard_out/surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.9584997391757956,0.9590000000000001,0.958,,,,,
+surfboard (helixer seed),surfboard_out/surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.8791904491188175,0.863,0.8959999999999999,,,,34104,35382
+surfboard (helixer seed),surfboard_out/surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.8881181102362206,0.861,0.917,,,,27198,28964
+surfboard (helixer seed),surfboard_out/surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.599349457881568,0.59,0.609,3734,2597,2397,6131,6331
+surfboard (helixer seed),surfboard_out/surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.6404340359094457,0.634,0.647,4907,2828,2681,7588,7735
+surfboard (helixer seed),surfboard_out/surfboard.helixer.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.7829987228607919,0.782,0.784,4901,1366,1354,6255,6267
+surfboard (helixer seed),surfboard_out/surfboard.helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,base,0.8076658446362516,0.863,0.759,,,,,
+surfboard (helixer seed),surfboard_out/surfboard.helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon,0.5765288303130148,0.743,0.47100000000000003,,,,3720,2294
+surfboard (helixer seed),surfboard_out/surfboard.helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron,0.5399321739130435,0.7170000000000001,0.433,,,,3458,2086
+surfboard (helixer seed),surfboard_out/surfboard.helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-chain,0.043297959183673476,0.221,0.024,54,190,2163,2217,244
+surfboard (helixer seed),surfboard_out/surfboard.helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript,0.050214022140221394,0.243,0.027999999999999997,65,202,2270,2335,267
+surfboard (helixer seed),surfboard_out/surfboard.helixer.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.30249917355371897,0.302,0.303,64,148,147,211,212
+surfboard (helixer seed),surfboard_out/surfboard.helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,base,0.9246004319654427,0.89,0.9620000000000001,,,,,
+surfboard (helixer seed),surfboard_out/surfboard.helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon,0.5816464560204954,0.5379999999999999,0.633,,,,19914,23506
+surfboard (helixer seed),surfboard_out/surfboard.helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron,0.5464014532243415,0.503,0.598,,,,16490,19584
+surfboard (helixer seed),surfboard_out/surfboard.helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-chain,0.1242142857142857,0.111,0.141,566,4541,3438,4004,5107
+surfboard (helixer seed),surfboard_out/surfboard.helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript,0.1257421875,0.111,0.145,599,4780,3523,4122,5379
+surfboard (helixer seed),surfboard_out/surfboard.helixer.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.18277088948787065,0.163,0.20800000000000002,599,3075,2278,2877,3674
+surfboard (helixer seed),surfboard_out/surfboard.helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,base,0.8184483811850948,0.812,0.825,,,,,
+surfboard (helixer seed),surfboard_out/surfboard.helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,exon,0.7416442953020135,0.695,0.795,,,,10465,11978
+surfboard (helixer seed),surfboard_out/surfboard.helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron,0.7667061118335501,0.727,0.8109999999999999,,,,8316,9276
+surfboard (helixer seed),surfboard_out/surfboard.helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,intron-chain,0.4112135922330097,0.39399999999999996,0.43,930,1429,1233,2163,2359
+surfboard (helixer seed),surfboard_out/surfboard.helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,transcript,0.3997753086419753,0.359,0.451,1154,2059,1402,2556,3213
+surfboard (helixer seed),surfboard_out/surfboard.helixer.tomato.chr5.gff3,data/truth.tomato.chr5.gff3.gz,locus,0.49180799999999997,0.436,0.564,1148,1485,886,2034,2633
+surfboard (helixer seed),surfboard_out/surfboard.helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,base,0.6477951635846373,0.9,0.506,,,,,
+surfboard (helixer seed),surfboard_out/surfboard.helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon,0.6338121118012423,0.725,0.563,,,,19618,15236
+surfboard (helixer seed),surfboard_out/surfboard.helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron,0.6616479400749063,0.73,0.605,,,,14587,12080
+surfboard (helixer seed),surfboard_out/surfboard.helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-chain,0.32349924585218703,0.38299999999999995,0.28,1116,1798,2869,3985,2914
+surfboard (helixer seed),surfboard_out/surfboard.helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript,0.3681560846560847,0.439,0.317,1645,2102,3548,5193,3747
+surfboard (helixer seed),surfboard_out/surfboard.helixer.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.43078000000000005,0.5429999999999999,0.35700000000000004,1645,1382,2959,4604,3027
+surfboard (helixer seed),surfboard_out/surfboard.helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,base,0.8823711223914269,0.9470000000000001,0.826,,,,,
+surfboard (helixer seed),surfboard_out/surfboard.helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon,0.628588498879761,0.835,0.504,,,,11930,7054
+surfboard (helixer seed),surfboard_out/surfboard.helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron,0.6114658480429777,0.813,0.49,,,,10587,6381
+surfboard (helixer seed),surfboard_out/surfboard.helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-chain,0.06601749271137028,0.306,0.037000000000000005,227,516,5972,6199,743
+surfboard (helixer seed),surfboard_out/surfboard.helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript,0.07451612903225807,0.33,0.042,268,544,6151,6419,812
+surfboard (helixer seed),surfboard_out/surfboard.helixer.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.390033290653009,0.40399999999999997,0.377,267,394,441,708,661
+surfboard (augustus seed),surfboard_out/surfboard.augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.8485803830528148,0.7559999999999999,0.9670000000000001,,,,,
+surfboard (augustus seed),surfboard_out/surfboard.augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.7027531034482758,0.598,0.852,,,,34104,48601
+surfboard (augustus seed),surfboard_out/surfboard.augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.7047902571041949,0.58,0.898,,,,27198,42090
+surfboard (augustus seed),surfboard_out/surfboard.augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.4404705882352941,0.41600000000000004,0.46799999999999997,2872,4031,3259,6131,6903
+surfboard (augustus seed),surfboard_out/surfboard.augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.48918367346938774,0.47,0.51,3868,4355,3720,7588,8223
+surfboard (augustus seed),surfboard_out/surfboard.augustus-arabidopsis.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.6124506122448978,0.607,0.618,3863,2506,2392,6255,6369
+surfboard (augustus seed),surfboard_out/surfboard.augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,base,0.9350935328701229,0.9159999999999999,0.955,,,,,
+surfboard (augustus seed),surfboard_out/surfboard.augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,exon,0.809077208153181,0.7909999999999999,0.828,,,,19914,20877
+surfboard (augustus seed),surfboard_out/surfboard.augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron,0.8348390185517655,0.812,0.8590000000000001,,,,16490,17452
+surfboard (augustus seed),surfboard_out/surfboard.augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,intron-chain,0.40764705882352936,0.396,0.42,1680,2564,2324,4004,4244
+surfboard (augustus seed),surfboard_out/surfboard.augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,transcript,0.3984360902255639,0.384,0.414,1708,2740,2414,4122,4448
+surfboard (augustus seed),surfboard_out/surfboard.augustus-caenorhabditis.elegans.chrI.gff3,data/truth.elegans.chrI.gff3.gz,locus,0.5541060197663972,0.52,0.593,1706,1574,1171,2877,3280
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,base,0.6004667747163696,0.516,0.718,,,,,
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,exon,0.4132333736396614,0.424,0.40299999999999997,,,,3720,3460
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron,0.3863676092544988,0.42100000000000004,0.35700000000000004,,,,3458,2932
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,intron-chain,0.01649122807017544,0.047,0.01,22,449,2195,2217,471
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,transcript,0.02695121951219512,0.065,0.017,40,580,2295,2335,620
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.human.chr21.gff3,data/truth.human.chr21.gff3.gz,locus,0.10302419354838709,0.073,0.175,37,469,174,211,506
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,base,0.6145038639876352,0.502,0.792,,,,,
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,exon,0.4928875621890547,0.5720000000000001,0.433,,,,11930,8890
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron,0.47285420944558515,0.57,0.40399999999999997,,,,10587,7503
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,intron-chain,0.026434782608695653,0.076,0.016,97,1177,6102,6199,1274
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,transcript,0.038153846153846156,0.09300000000000001,0.024,153,1484,6266,6419,1637
+surfboard (augustus seed),surfboard_out/surfboard.augustus-human.mouse.chr19.gff3,data/truth.mouse.chr19.gff3.gz,locus,0.14641104294478527,0.111,0.215,152,1217,556,708,1369
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,base,0.6908228730822873,0.8540000000000001,0.58,,,,,
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,exon,0.5422254283137963,0.637,0.47200000000000003,,,,34104,25251
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron,0.5854699407281965,0.645,0.536,,,,27198,22597
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,intron-chain,0.06955414012738854,0.105,0.052000000000000005,318,2700,5813,6131,3018
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,transcript,0.07887567567567567,0.128,0.057,430,2921,7158,7588,3351
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.arabidopsis.chr5.gff3,data/truth.arabidopsis.chr5.gff3.gz,locus,0.0974808510638298,0.166,0.069,430,2154,5825,6255,2584
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,base,0.7829827915869982,0.8190000000000001,0.75,,,,,
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,exon,0.49981618381618387,0.519,0.48200000000000004,,,,19618,18215
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron,0.51590503875969,0.523,0.509,,,,14587,14204
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,intron-chain,0.14775675675675676,0.154,0.142,564,3088,3421,3985,3652
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,transcript,0.2200907029478458,0.23,0.21100000000000002,1098,3674,4095,5193,4772
+surfboard (augustus seed),surfboard_out/surfboard.augustus-rice.rice.chr5.gff3,data/truth.rice.chr5.gff3.gz,locus,0.26021333333333335,0.287,0.23800000000000002,1098,2732,3506,4604,3830

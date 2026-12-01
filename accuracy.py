@@ -3,59 +3,48 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections import defaultdict
+import re
+import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from itertools import pairwise
+from pathlib import Path
 
-from surfboard.gff3 import Span, Transcript, parse_gff3
+from surfboard.gff3 import Transcript, parse_gff3
 
-Loc = tuple[str, str]
-Chain = tuple[str, str, tuple[Span, ...]]
-Locus = tuple[set[Chain], set[Chain]]
-ORDER = (
-    "exon-segment",
-    "intron-segment",
-    "donor-site",
-    "acceptor-site",
-    "start-site",
-    "stop-site",
-    "transcript-CDS-chain",
-    "alternative-isoform",
-    "locus",
+GFFCOMPARE = Path(__file__).resolve().with_name("gffcompare")
+LEVELS = (
+    ("base", "Base level"),
+    ("exon", "Exon level"),
+    ("intron", "Intron level"),
+    ("intron-chain", "Intron chain level"),
+    ("transcript", "Transcript level"),
+    ("locus", "Locus level"),
 )
+ORDER = tuple(key for key, _ in LEVELS)
 
 
 @dataclass(frozen=True, slots=True)
 class Counts:
-    tp: int
-    fp: int
-    fn: int
-
-    @property
-    def reference(self) -> int:
-        return self.tp + self.fn
-
-    @property
-    def prediction(self) -> int:
-        return self.tp + self.fp
-
-    def __add__(self, other: Counts) -> Counts:
-        return Counts(self.tp + other.tp, self.fp + other.fp, self.fn + other.fn)
+    tp: int | None
+    fp: int | None
+    fn: int | None
+    reference: int | None
+    prediction: int | None
+    precision: float | None
+    recall: float | None
+    f1: float | None
 
     def as_dict(self) -> dict:
-        total = self.reference + self.prediction
         return {
             "tp": self.tp,
             "fp": self.fp,
             "fn": self.fn,
             "reference": self.reference,
             "prediction": self.prediction,
-            "precision": self.tp / self.prediction
-            if self.prediction
-            else (0.0 if total else None),
-            "recall": self.tp / self.reference if self.reference else None,
-            "f1": 2 * self.tp / total if total else None,
+            "precision": self.precision,
+            "recall": self.recall,
+            "f1": self.f1,
         }
 
 
@@ -68,114 +57,134 @@ def read_gff3(path: str) -> tuple[list[Transcript], dict]:
     }
 
 
-def chain_keys(transcripts: list[Transcript]) -> set[Chain]:
-    return {
-        (t.seqid, t.strand, tuple(t.spans.get("CDS") or t.spans["exon"]))
-        for t in transcripts
-        if t.spans.get("CDS") or t.spans.get("exon")
-    }
+def write_gtf(transcripts: list[Transcript], path: Path) -> None:
+    with path.open("w") as handle:
+        for idx, transcript in enumerate(transcripts):
+            if transcript.strand not in ("+", "-"):
+                continue
+            spans = transcript.spans.get("CDS") or transcript.spans.get("exon")
+            if not spans:
+                continue
+            gid = transcript.gid.replace('"', "")
+            for start, end in spans:
+                handle.write(
+                    f"{transcript.seqid}\t.\texon\t{start}\t{end}\t.\t"
+                    f'{transcript.strand}\t.\tgene_id "{gid}"; transcript_id "t{idx}";\n'
+                )
 
 
-def group_loci(rchains: set[Chain], pchains: set[Chain]) -> list[Locus]:
-    by_loc: dict[Loc, list[tuple[int, int, bool, Chain]]] = defaultdict(list)
-    for is_ref, chains in ((True, rchains), (False, pchains)):
-        for chain in chains:
-            seqid, strand, spans = chain
-            by_loc[seqid, strand].append((spans[0][0], spans[-1][1], is_ref, chain))
-    loci: list[Locus] = []
-    for items in by_loc.values():
-        items.sort(key=lambda item: (item[0], item[1]))
-        ref_set: set[Chain] = set()
-        pred_set: set[Chain] = set()
-        cur_end = -1
-        for start, end, is_ref, chain in items:
-            if (ref_set or pred_set) and start > cur_end:
-                loci.append((ref_set, pred_set))
-                ref_set, pred_set = set(), set()
-                cur_end = end
-            else:
-                cur_end = max(cur_end, end)
-            (ref_set if is_ref else pred_set).add(chain)
-        if ref_set or pred_set:
-            loci.append((ref_set, pred_set))
-    return loci
+def _match_int(pattern: str, text: str) -> int | None:
+    match = re.search(pattern, text)
+    return int(match.group(1)) if match else None
 
 
-def exact_counts(ref: set, pred: set) -> Counts:
-    tp = len(ref & pred)
-    return Counts(tp, len(pred) - tp, len(ref) - tp)
+def _match_pair(pattern: str, text: str) -> tuple[int, int] | None:
+    match = re.search(pattern, text, re.DOTALL)
+    return (int(match.group(1)), int(match.group(2))) if match else None
 
 
-def intron_keys(chains: set[Chain]) -> set[tuple[str, str, int, int]]:
-    return {
-        (seqid, strand, b + 1, c - 1)
-        for seqid, strand, spans in chains
-        for (_, b), (c, _) in pairwise(spans)
-        if b + 1 < c
-    }
+def _count_entry(
+    tp: int | None,
+    ref_n: int | None,
+    pred_n: int | None,
+) -> tuple[int | None, int | None, int | None, int | None, int | None]:
+    if tp is None or ref_n is None or pred_n is None:
+        return None, None, None, ref_n, pred_n
+    return tp, max(0, pred_n - tp), max(0, ref_n - tp), ref_n, pred_n
 
 
-def junction_sites(
-    introns: set[tuple[str, str, int, int]], site: str
-) -> set[tuple[str, str, int]]:
-    return {
-        (seqid, strand, a if (strand == "+") == (site == "donor") else b)
-        for seqid, strand, a, b in introns
-    }
-
-
-def coding_sites(chains: set[Chain], site: str) -> set[tuple[str, str, int]]:
-    return {
-        (s, d, spans[0][0] if (d == "+") == (site == "start") else spans[-1][1])
-        for s, d, spans in chains
-    }
-
-
-def score_locus(locus: Locus) -> dict[str, Counts]:
-    rchains, pchains = locus
-    ri, pi = intron_keys(rchains), intron_keys(pchains)
-    is_alt = len(rchains) > 1 or len(pchains) > 1
-    chain_counts = exact_counts(rchains, pchains)
-    matched_locus = bool(rchains & pchains)
-    result = {
-        "exon-segment": exact_counts(
-            {(s, d, a, b) for s, d, spans in rchains for a, b in spans},
-            {(s, d, a, b) for s, d, spans in pchains for a, b in spans},
+def parse_stats(text: str) -> dict[str, Counts]:
+    q_match = re.search(
+        r"Query mRNAs\s*:\s*(\d+)\s+in\s+(\d+)\s+loci\s+\((\d+)\s+multi-exon", text
+    )
+    r_match = re.search(
+        r"Reference mRNAs\s*:\s*(\d+)\s+in\s+(\d+)\s+loci\s+\((\d+)\s+multi-exon", text
+    )
+    q_mrna, q_loci, q_multi = map(int, q_match.groups()) if q_match else (0, 0, 0)
+    r_mrna, r_loci, r_multi = map(int, r_match.groups()) if r_match else (0, 0, 0)
+    ex_pair = _match_pair(r"Missed exons:\s*\d+/(\d+).*?Novel exons:\s*\d+/(\d+)", text)
+    in_pair = _match_pair(
+        r"Missed introns:\s*\d+/(\d+).*?Novel introns:\s*\d+/(\d+)", text
+    )
+    counts_by_key = {
+        "base": (None, None, None, None, None),
+        "exon": _count_entry(
+            None,
+            ex_pair[0] if ex_pair else None,
+            ex_pair[1] if ex_pair else None,
         ),
-        "intron-segment": exact_counts(ri, pi),
-        "transcript-CDS-chain": chain_counts,
-        "alternative-isoform": chain_counts if is_alt else Counts(0, 0, 0),
-        "locus": Counts(
-            int(matched_locus),
-            int(bool(pchains) and not matched_locus),
-            int(bool(rchains) and not matched_locus),
+        "intron": _count_entry(
+            None,
+            in_pair[0] if in_pair else None,
+            in_pair[1] if in_pair else None,
+        ),
+        "intron-chain": _count_entry(
+            _match_int(r"Matching intron chains:\s*(\d+)", text),
+            r_multi if r_match else None,
+            q_multi if q_match else None,
+        ),
+        "transcript": _count_entry(
+            _match_int(r"Matching transcripts:\s*(\d+)", text),
+            r_mrna if r_match else None,
+            q_mrna if q_match else None,
+        ),
+        "locus": _count_entry(
+            _match_int(r"Matching loci:\s*(\d+)", text),
+            r_loci if r_match else None,
+            q_loci if q_match else None,
         ),
     }
-    for site in ("donor", "acceptor"):
-        result[f"{site}-site"] = exact_counts(
-            junction_sites(ri, site), junction_sites(pi, site)
-        )
-    for site in ("start", "stop"):
-        result[f"{site}-site"] = exact_counts(
-            coding_sites(rchains, site), coding_sites(pchains, site)
-        )
+    result: dict[str, Counts] = {}
+    for key, label in LEVELS:
+        match = re.search(rf"{label}:\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|", text)
+        if match:
+            recall = float(match.group(1)) / 100.0
+            precision = float(match.group(2)) / 100.0
+            total = precision + recall
+            f1 = 2 * precision * recall / total if total else 0.0
+        else:
+            recall, precision, f1 = None, None, None
+        tp, fp, fn, ref_n, pred_n = counts_by_key[key]
+        result[key] = Counts(tp, fp, fn, ref_n, pred_n, precision, recall, f1)
     return result
 
 
 def calculate(ref: list[Transcript], pred: list[Transcript]) -> dict[str, Counts]:
-    loci = group_loci(chain_keys(ref), chain_keys(pred))
-    totals = {name: Counts(0, 0, 0) for name in ORDER}
-    if not loci:
-        return totals
-    with ThreadPoolExecutor() as pool:
-        for partial in pool.map(score_locus, loci):
-            for name in ORDER:
-                totals[name] = totals[name] + partial[name]
-    return totals
+    if not GFFCOMPARE.is_file():
+        raise OSError(f"gffcompare binary not found: {GFFCOMPARE}")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        ref_path = tmp_dir / "ref.gtf"
+        pred_path = tmp_dir / "query.gtf"
+        out_prefix = tmp_dir / "out"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_ref = pool.submit(write_gtf, ref, ref_path)
+            f_pred = pool.submit(write_gtf, pred, pred_path)
+            f_ref.result()
+            f_pred.result()
+        subprocess.run(
+            [
+                str(GFFCOMPARE),
+                "-T",
+                "--no-exon-merge",
+                "--strict-match",
+                "-r",
+                str(ref_path),
+                "-o",
+                str(out_prefix),
+                str(pred_path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return parse_stats((tmp_dir / "out.stats").read_text())
 
 
 def format_value(value: object, pct: bool) -> str:
-    return ("NA" if value is None else f"{value:.2%}") if pct else str(value)
+    if value is None:
+        return "NA"
+    return f"{value:.2%}" if pct else str(value)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -187,17 +196,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--format", choices=("text", "tsv", "json"), default="text")
     args = parser.parse_args(argv)
     try:
-        ref, ref_meta = read_gff3(args.reference)
-        pred, pred_meta = read_gff3(args.query)
-        seed = read_gff3(args.seed)[0] if args.seed else None
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_ref = pool.submit(read_gff3, args.reference)
+            f_pred = pool.submit(read_gff3, args.query)
+            f_seed = pool.submit(read_gff3, args.seed) if args.seed else None
+            ref, ref_meta = f_ref.result()
+            pred, pred_meta = f_pred.result()
+            seed = f_seed.result()[0] if f_seed is not None else None
         if args.protein_coding_only:
             ref = [t for t in ref if t.spans["CDS"]]
             pred = [t for t in pred if t.spans["CDS"]]
             if seed is not None:
                 seed = [t for t in seed if t.spans["CDS"]]
-        result = calculate(ref, pred)
-        seed_result = calculate(ref, seed) if seed is not None else None
-    except (ValueError, OSError) as exc:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_res = pool.submit(calculate, ref, pred)
+            f_seed_res = pool.submit(calculate, ref, seed) if seed is not None else None
+            result = f_res.result()
+            seed_result = f_seed_res.result() if f_seed_res is not None else None
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     if args.format == "json":
         print(
