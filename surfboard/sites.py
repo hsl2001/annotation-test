@@ -35,7 +35,6 @@ class SeedLocus:
     tx_end: int
     gene_id: str
     starts: tuple[int, ...]
-    stops: tuple[int, ...]
     seed_chains: frozenset[tuple[Span, ...]]
     utrs: dict[tuple[int, int], tuple[list[Span], list[Span]]]
 
@@ -148,7 +147,6 @@ def extract_seed_info(
                     max(x[1] for x in group),
                     group[0][2],
                     tuple(sorted({x[0] for x in group})),
-                    tuple(sorted({x[1] for x in group})),
                     frozenset(x[3] for x in group),
                     utrs,
                 )

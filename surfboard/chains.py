@@ -31,10 +31,9 @@ def _has_internal_stop(
     exon_start: int,
     exon_end: int,
     phase: int,
-    exclude_last_codon: bool,
 ) -> bool:
     first_codon = exon_start + ((3 - phase) % 3)
-    last_start = (exon_end - 5) if exclude_last_codon else (exon_end - 2)
+    last_start = exon_end - 2
     if first_codon > last_start:
         return False
     arr = stops_mod[first_codon % 3]
@@ -75,7 +74,7 @@ def _solve_locus(
     tx: np.ndarray,
     stops_mod: tuple[np.ndarray, np.ndarray, np.ndarray],
 ) -> list[AltChain]:
-    if not donors or not acceptors or not locus.starts or not locus.stops:
+    if not donors or not acceptors or not locus.starts:
         return []
     if all(d.is_seed for d in donors) and all(a.is_seed for a in acceptors):
         return []
@@ -128,7 +127,7 @@ def _solve_locus(
                 continue
             ex_len = ex_end - ex_start + 1
             for p in (0, 1, 2):
-                if not _has_internal_stop(stops_mod, ex_start, ex_end, p, False):
+                if not _has_internal_stop(stops_mod, ex_start, ex_end, p):
                     np_ = (p + ex_len) % 3
                     a_to_d[ai].append((di, p, np_))
                     d_from_a[di].append((ai, p, np_))
@@ -143,9 +142,7 @@ def _solve_locus(
     for s_idx, s_pos in enumerate(locus.starts):
         for di in range(nd):
             ex_end = d_pos[di] - 1
-            if ex_end < s_pos + 2 or _has_internal_stop(
-                stops_mod, s_pos, ex_end, 0, False
-            ):
+            if ex_end < s_pos + 2 or _has_internal_stop(stops_mod, s_pos, ex_end, 0):
                 continue
             p = (ex_end - s_pos + 1) % 3
             if d_sc[di] > fwd_d[di][p]:
@@ -185,17 +182,15 @@ def _solve_locus(
     bwd_d = [[neg_inf] * 3 for _ in range(nd)]
     bwd_d_next: list[list[tuple[int, int] | None]] = [[None] * 3 for _ in range(nd)]
 
-    for t_idx, t_end in enumerate(locus.stops):
-        for ai in range(na):
-            ex_start = a_pos[ai] + 2
-            if t_end < ex_start + 2:
-                continue
-            req_p = (3 - ((t_end - ex_start + 1) % 3)) % 3
-            if _has_internal_stop(stops_mod, ex_start, t_end, req_p, True):
-                continue
-            if 0.0 > bwd_a[ai][req_p]:
-                bwd_a[ai][req_p] = 0.0
-                bwd_a_next[ai][req_p] = (-1, t_idx, 0)
+    for ai in range(na):
+        ex_start = a_pos[ai] + 2
+        for p in (0, 1, 2):
+            first_codon = ex_start + ((3 - p) % 3)
+            arr = stops_mod[first_codon % 3]
+            idx = int(np.searchsorted(arr, first_codon, side="left"))
+            if idx < len(arr):
+                bwd_a[ai][p] = 0.0
+                bwd_a_next[ai][p] = (-1, int(arr[idx]) + 2, 0)
 
     for _, kind, idx in reversed(events):
         if kind == 0:
@@ -262,7 +257,7 @@ def _solve_locus(
                 if nxt_a is None:
                     return None
                 if nxt_a[0] == -1:
-                    stop_pos = locus.stops[nxt_a[1]]
+                    stop_pos = nxt_a[1]
                     break
                 cur_kind, cur_idx, cur_p = 0, nxt_a[1], nxt_a[2]
 
