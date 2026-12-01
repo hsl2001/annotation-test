@@ -12,9 +12,9 @@ COMPLEMENT = np.array([3, 2, 1, 0, 4], np.uint8)
 STOP_CODONS = ((3, 0, 0), (3, 0, 2), (3, 2, 0))
 
 
-def open_text(path: str | Path):
+def open_text(path: str | Path, mode: str = "rt"):
     path = str(path)
-    return (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8")
+    return (gzip.open if path.endswith(".gz") else open)(path, mode, encoding="utf-8")
 
 
 def read_fasta(path: str | Path) -> dict[str, np.ndarray]:
@@ -53,6 +53,14 @@ def read_fasta(path: str | Path) -> dict[str, np.ndarray]:
 
 def revcomp(codes: np.ndarray) -> np.ndarray:
     return COMPLEMENT[codes[::-1]]
+
+
+def build_tx_seqs(genome: dict[str, np.ndarray]) -> dict[tuple[str, int], np.ndarray]:
+    return {
+        (seqid, strand): (codes if strand == 0 else revcomp(codes))
+        for seqid, codes in genome.items()
+        for strand in (0, 1)
+    }
 
 
 def to_tx_interval(

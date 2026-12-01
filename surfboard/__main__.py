@@ -7,7 +7,7 @@ from pathlib import Path
 from surfboard.annotate import build_output_records
 from surfboard.chains import build_alt_chains
 from surfboard.gff3 import parse_gff3, write_gff3
-from surfboard.seq import read_fasta, revcomp
+from surfboard.seq import build_tx_seqs, read_fasta
 from surfboard.sites import build_candidates, extract_seed_info, stop_positions_by_mod
 
 
@@ -26,18 +26,14 @@ def run(args: argparse.Namespace) -> None:
     for transcript in transcripts:
         if transcript.seqid not in genome:
             raise ValueError(f"seed seqid {transcript.seqid!r} is absent from FASTA")
+    tx_seqs = build_tx_seqs(genome)
     seed_sites, valid_pairs, min_intron_len, loci = extract_seed_info(
-        transcripts, genome
+        transcripts, tx_seqs
     )
     candidates = build_candidates(
-        genome, seed_sites, args.ss_radius, args.k, args.k_cov, args.workers
+        genome, tx_seqs, seed_sites, args.ss_radius, args.workers
     )
-    tx_seqs = {
-        (sid, st): (codes if st == 0 else revcomp(codes))
-        for sid, codes in genome.items()
-        for st in (0, 1)
-    }
-    stops_map = stop_positions_by_mod(genome)
+    stops_map = stop_positions_by_mod(tx_seqs)
     alt_chains = build_alt_chains(
         loci,
         candidates,
@@ -56,7 +52,17 @@ def run(args: argparse.Namespace) -> None:
     if args.target:
         from accuracy import main as accuracy_main
 
-        accuracy_main(["-r", args.target, "-q", args.output, "--protein-coding-only"])
+        accuracy_main(
+            [
+                "-r",
+                args.target,
+                "-q",
+                args.output,
+                "-s",
+                args.seed_gff3,
+                "--protein-coding-only",
+            ]
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,8 +72,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output")
     parser.add_argument("--target")
     parser.add_argument("--ss-radius", type=int, default=30)
-    parser.add_argument("--k", type=int, default=4)
-    parser.add_argument("--k-cov", type=float, default=0.5)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args(argv)
     if args.output is None:

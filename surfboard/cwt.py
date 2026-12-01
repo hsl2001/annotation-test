@@ -179,14 +179,6 @@ class CwtFeatureBank:
                     for offset in range(width)
                 ]
             )
-        if width > 1:
-            step = np.where(strands == 0, 1, -1)
-            return np.hstack(
-                [
-                    self.gather(positions + offset * step, strands)
-                    for offset in range(width)
-                ]
-            )
         features = np.zeros((len(positions), self.channels), np.float32)
         overlaps = (positions >= -self.max_radius) & (
             positions < self.length + self.max_radius

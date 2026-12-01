@@ -39,23 +39,24 @@ def _validate_cds(
 ) -> bool:
     if not cds_genomic:
         return False
+    if any(
+        cds_genomic[i][1] >= cds_genomic[i + 1][0] for i in range(len(cds_genomic) - 1)
+    ):
+        return False
     codes = genome[seqid]
-    for idx in range(len(cds_genomic) - 1):
-        if cds_genomic[idx][1] >= cds_genomic[idx + 1][0]:
-            return False
     ordered = cds_genomic if strand == "+" else list(reversed(cds_genomic))
-    parts = [
-        codes[a - 1 : b] if strand == "+" else revcomp(codes[a - 1 : b])
-        for a, b in ordered
-    ]
-    spliced = np.concatenate(parts)
+    spliced = np.concatenate(
+        [
+            codes[a - 1 : b] if strand == "+" else revcomp(codes[a - 1 : b])
+            for a, b in ordered
+        ]
+    )
     if len(spliced) < 6 or len(spliced) % 3 != 0:
         return False
-    for pos in range(0, len(spliced) - 3, 3):
-        codon = (int(spliced[pos]), int(spliced[pos + 1]), int(spliced[pos + 2]))
-        if codon in STOP_TRIPLETS:
-            return False
-    return True
+    return not any(
+        (int(spliced[p]), int(spliced[p + 1]), int(spliced[p + 2])) in STOP_TRIPLETS
+        for p in range(0, len(spliced) - 3, 3)
+    )
 
 
 def _cds_phases(cds: list[Span], strand: str) -> list[str]:
@@ -98,21 +99,19 @@ def build_output_records(
             to_genomic_interval(a, b, alt.strand, seq_len) for a, b in alt.tx_spans
         )
         chain_key = (alt.seqid, strand_char, tuple(cds))
-        if chain_key in seen_chains:
-            continue
-        if not _validate_cds(cds, strand_char, genome, alt.seqid):
+        if chain_key in seen_chains or not _validate_cds(
+            cds, strand_char, genome, alt.seqid
+        ):
             continue
         seen_chains.add(chain_key)
         alt_counter[alt.gene_id] += 1
-        tid = f"{alt.gene_id}.alt_{alt_counter[alt.gene_id]}"
-        exons = merge(cds + alt.utr5 + alt.utr3)
         models.append(
             Model(
                 alt.seqid,
                 strand_char,
                 alt.gene_id,
-                tid,
-                exons,
+                f"{alt.gene_id}.alt_{alt_counter[alt.gene_id]}",
+                merge(cds + alt.utr5 + alt.utr3),
                 cds,
                 alt.utr5,
                 alt.utr3,
@@ -125,94 +124,47 @@ def build_output_records(
         by_gene[model.seqid, model.strand, model.gid].append(model)
 
     records: list[GffRecord] = []
-    for (seqid, strand, gid), group in sorted(
-        by_gene.items(),
-        key=lambda kv: (
-            kv[0][0],
-            min(a for m in kv[1] for a, _ in m.exons),
-            max(b for m in kv[1] for _, b in m.exons),
-            kv[0][1],
-            kv[0][2],
-        ),
-    ):
+    for (seqid, strand, gid), group in by_gene.items():
         g_start = min(a for m in group for a, _ in m.exons)
         g_end = max(b for m in group for _, b in m.exons)
         records.append(
             (seqid, "surfboard", "gene", g_start, g_end, ".", strand, ".", {"ID": gid})
         )
         for m in group:
-            t_start = min(a for a, _ in m.exons)
-            t_end = max(b for _, b in m.exons)
             records.append(
                 (
                     seqid,
                     m.source,
                     "mRNA",
-                    t_start,
-                    t_end,
+                    min(a for a, _ in m.exons),
+                    max(b for _, b in m.exons),
                     ".",
                     strand,
                     ".",
                     {"ID": m.tid, "Parent": gid},
                 )
             )
-            for idx, (a, b) in enumerate(m.exons, 1):
-                records.append(
-                    (
-                        seqid,
-                        m.source,
-                        "exon",
-                        a,
-                        b,
-                        ".",
-                        strand,
-                        ".",
-                        {"ID": f"{m.tid}.exon.{idx}", "Parent": m.tid},
+            feature_groups = (
+                ("exon", "exon", m.exons, None),
+                ("five_prime_UTR", "utr5", m.utr5, None),
+                ("CDS", "cds", m.cds, _cds_phases(m.cds, strand)),
+                ("three_prime_UTR", "utr3", m.utr3, None),
+            )
+            for feature, tag, spans, phases in feature_groups:
+                for idx, (a, b) in enumerate(spans, 1):
+                    records.append(
+                        (
+                            seqid,
+                            m.source,
+                            feature,
+                            a,
+                            b,
+                            ".",
+                            strand,
+                            phases[idx - 1] if phases is not None else ".",
+                            {"ID": f"{m.tid}.{tag}.{idx}", "Parent": m.tid},
+                        )
                     )
-                )
-            for idx, (a, b) in enumerate(m.utr5, 1):
-                records.append(
-                    (
-                        seqid,
-                        m.source,
-                        "five_prime_UTR",
-                        a,
-                        b,
-                        ".",
-                        strand,
-                        ".",
-                        {"ID": f"{m.tid}.utr5.{idx}", "Parent": m.tid},
-                    )
-                )
-            phases = _cds_phases(m.cds, strand)
-            for idx, ((a, b), phase) in enumerate(zip(m.cds, phases), 1):
-                records.append(
-                    (
-                        seqid,
-                        m.source,
-                        "CDS",
-                        a,
-                        b,
-                        ".",
-                        strand,
-                        phase,
-                        {"ID": f"{m.tid}.cds.{idx}", "Parent": m.tid},
-                    )
-                )
-            for idx, (a, b) in enumerate(m.utr3, 1):
-                records.append(
-                    (
-                        seqid,
-                        m.source,
-                        "three_prime_UTR",
-                        a,
-                        b,
-                        ".",
-                        strand,
-                        ".",
-                        {"ID": f"{m.tid}.utr3.{idx}", "Parent": m.tid},
-                    )
-                )
 
     records.sort(
         key=lambda r: (

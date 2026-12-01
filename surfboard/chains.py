@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
@@ -75,15 +77,28 @@ def _solve_locus(
 ) -> list[AltChain]:
     if not donors or not acceptors or not locus.starts or not locus.stops:
         return []
-    novel_present = any(not d.is_seed for d in donors) or any(
-        not a.is_seed for a in acceptors
-    )
-    if not novel_present:
+    if all(d.is_seed for d in donors) and all(a.is_seed for a in acceptors):
         return []
+    d_map = {d.tx_start: d.score for d in donors}
+    a_map = {a.tx_start: a.score for a in acceptors}
+    seed_means = [
+        sum(vals) / len(vals)
+        for chain in locus.seed_chains
+        if len(chain) >= 2
+        and (
+            vals := [
+                val
+                for (_, left), (right, _) in pairwise(chain)
+                for val in (d_map.get(left + 1), a_map.get(right - 2))
+                if val is not None
+            ]
+        )
+    ]
+    baseline_mean = max(0.0, max(seed_means, default=0.0))
 
     nd = len(donors)
     na = len(acceptors)
-    neg_inf = -1e18
+    neg_inf = -math.inf
 
     d_pos = [d.tx_start for d in donors]
     a_pos = [a.tx_start for a in acceptors]
@@ -95,14 +110,13 @@ def _solve_locus(
     for di, d in enumerate(donors):
         d_end = d.tx_start + 1
         for ai, a in enumerate(acceptors):
-            if a.tx_start <= d_end:
-                continue
-            if a.tx_start - d.tx_start + 2 < min_intron_len:
-                continue
-            if (d.motif, a.motif) not in valid_pairs:
-                continue
-            d_to_a[di].append(ai)
-            a_from_d[ai].append(di)
+            if (
+                a.tx_start > d_end
+                and a.tx_start - d.tx_start + 2 >= min_intron_len
+                and (d.motif, a.motif) in valid_pairs
+            ):
+                d_to_a[di].append(ai)
+                a_from_d[ai].append(di)
 
     a_to_d: list[list[tuple[int, int, int]]] = [[] for _ in range(na)]
     d_from_a: list[list[tuple[int, int, int]]] = [[] for _ in range(nd)]
@@ -129,9 +143,9 @@ def _solve_locus(
     for s_idx, s_pos in enumerate(locus.starts):
         for di in range(nd):
             ex_end = d_pos[di] - 1
-            if ex_end < s_pos + 2:
-                continue
-            if _has_internal_stop(stops_mod, s_pos, ex_end, 0, False):
+            if ex_end < s_pos + 2 or _has_internal_stop(
+                stops_mod, s_pos, ex_end, 0, False
+            ):
                 continue
             p = (ex_end - s_pos + 1) % 3
             if d_sc[di] > fwd_d[di][p]:
@@ -143,28 +157,26 @@ def _solve_locus(
     )
     for _, kind, idx in events:
         if kind == 0:
-            di = idx
-            for ai, p, np_ in d_from_a[di]:
+            for ai, p, np_ in d_from_a[idx]:
                 base = fwd_a[ai][p]
-                if base <= neg_inf / 2:
+                if math.isinf(base):
                     continue
-                cand = base + d_sc[di]
-                if cand > fwd_d[di][np_]:
-                    fwd_d[di][np_] = cand
-                    fwd_d_prev[di][np_] = (1, ai, p)
+                cand = base + d_sc[idx]
+                if cand > fwd_d[idx][np_]:
+                    fwd_d[idx][np_] = cand
+                    fwd_d_prev[idx][np_] = (1, ai, p)
         else:
-            ai = idx
-            for di in a_from_d[ai]:
+            for di in a_from_d[idx]:
                 for p in (0, 1, 2):
                     base = fwd_d[di][p]
-                    if base <= neg_inf / 2:
+                    if math.isinf(base) or _is_split_stop(
+                        tx, d_pos[di] - 1, a_pos[idx] + 2, p
+                    ):
                         continue
-                    if _is_split_stop(tx, d_pos[di] - 1, a_pos[ai] + 2, p):
-                        continue
-                    cand = base + a_sc[ai]
-                    if cand > fwd_a[ai][p]:
-                        fwd_a[ai][p] = cand
-                        fwd_a_prev[ai][p] = (di, p)
+                    cand = base + a_sc[idx]
+                    if cand > fwd_a[idx][p]:
+                        fwd_a[idx][p] = cand
+                        fwd_a_prev[idx][p] = (di, p)
 
     bwd_a = [[neg_inf] * 3 for _ in range(na)]
     bwd_a_next: list[list[tuple[int, int, int] | None]] = [
@@ -178,8 +190,7 @@ def _solve_locus(
             ex_start = a_pos[ai] + 2
             if t_end < ex_start + 2:
                 continue
-            ex_len = t_end - ex_start + 1
-            req_p = (3 - (ex_len % 3)) % 3
+            req_p = (3 - ((t_end - ex_start + 1) % 3)) % 3
             if _has_internal_stop(stops_mod, ex_start, t_end, req_p, True):
                 continue
             if 0.0 > bwd_a[ai][req_p]:
@@ -188,53 +199,36 @@ def _solve_locus(
 
     for _, kind, idx in reversed(events):
         if kind == 0:
-            di = idx
-            for ai in d_to_a[di]:
+            for ai in d_to_a[idx]:
                 for p in (0, 1, 2):
                     suf = bwd_a[ai][p]
-                    if suf <= neg_inf / 2:
-                        continue
-                    if _is_split_stop(tx, d_pos[di] - 1, a_pos[ai] + 2, p):
+                    if math.isinf(suf) or _is_split_stop(
+                        tx, d_pos[idx] - 1, a_pos[ai] + 2, p
+                    ):
                         continue
                     cand = a_sc[ai] + suf
-                    if cand > bwd_d[di][p]:
-                        bwd_d[di][p] = cand
-                        bwd_d_next[di][p] = (ai, p)
+                    if cand > bwd_d[idx][p]:
+                        bwd_d[idx][p] = cand
+                        bwd_d_next[idx][p] = (ai, p)
         else:
-            ai = idx
-            for di, p, np_ in a_to_d[ai]:
+            for di, p, np_ in a_to_d[idx]:
                 suf = bwd_d[di][np_]
-                if suf <= neg_inf / 2:
+                if math.isinf(suf):
                     continue
                 cand = d_sc[di] + suf
-                if cand > bwd_a[ai][p]:
-                    bwd_a[ai][p] = cand
-                    bwd_a_next[ai][p] = (0, di, np_)
+                if cand > bwd_a[idx][p]:
+                    bwd_a[idx][p] = cand
+                    bwd_a_next[idx][p] = (0, di, np_)
 
-    d_map = {d.tx_start: d.score for d in donors}
-    a_map = {a.tx_start: a.score for a in acceptors}
-    seed_means: list[float] = []
-    for chain in locus.seed_chains:
-        if len(chain) < 2:
-            continue
-        site_vals = [
-            val
-            for idx_e in range(len(chain) - 1)
-            for val in (
-                d_map.get(chain[idx_e][1] + 1),
-                a_map.get(chain[idx_e + 1][0] - 2),
-            )
-            if val is not None
-        ]
-        if site_vals:
-            seed_means.append(sum(site_vals) / len(site_vals))
-    baseline_mean = min(seed_means) if seed_means else 0.0
-
-    def reconstruct_from_d(di: int, p: int) -> tuple[tuple[Span, ...], float] | None:
-        if fwd_d[di][p] <= neg_inf / 2 or bwd_d[di][p] <= neg_inf / 2:
+    def reconstruct(
+        kind: int, idx: int, p: int
+    ) -> tuple[tuple[Span, ...], float] | None:
+        fwd_sc = fwd_d[idx][p] if kind == 0 else fwd_a[idx][p]
+        bwd_sc = bwd_d[idx][p] if kind == 0 else bwd_a[idx][p]
+        if math.isinf(fwd_sc) or math.isinf(bwd_sc):
             return None
         prefix_introns: list[tuple[int, int]] = []
-        cur_kind, cur_idx, cur_p = 0, di, p
+        cur_kind, cur_idx, cur_p = kind, idx, p
         start_pos = -1
         while True:
             if cur_kind == 0:
@@ -254,7 +248,7 @@ def _solve_locus(
         prefix_introns.reverse()
 
         suffix_introns: list[tuple[int, int]] = []
-        cur_kind, cur_idx, cur_p = 0, di, p
+        cur_kind, cur_idx, cur_p = kind, idx, p
         stop_pos = -1
         while True:
             if cur_kind == 0:
@@ -273,50 +267,43 @@ def _solve_locus(
                 cur_kind, cur_idx, cur_p = 0, nxt_a[1], nxt_a[2]
 
         all_introns = prefix_introns + suffix_introns
+        if any(d_map[i_s] <= 0.0 or a_map[i_e - 1] <= 0.0 for i_s, i_e in all_introns):
+            return None
         exons: list[Span] = []
         cur_start = start_pos
         for i_s, i_e in all_introns:
             exons.append((cur_start, i_s - 1))
             cur_start = i_e + 1
         exons.append((cur_start, stop_pos))
-        total_sc = fwd_d[di][p] + bwd_d[di][p]
-        mean_sc = total_sc / (2 * len(all_introns))
-        return tuple(exons), mean_sc
-
-    def reconstruct_from_a(ai: int, p: int) -> tuple[tuple[Span, ...], float] | None:
-        prev_a = fwd_a_prev[ai][p]
-        if prev_a is None:
-            return None
-        return reconstruct_from_d(prev_a[0], prev_a[1])
+        return tuple(exons), (fwd_sc + bwd_sc) / (2 * len(all_introns))
 
     found: dict[tuple[Span, ...], float] = {}
-    for di, d in enumerate(donors):
-        if d.is_seed:
-            continue
-        best_p = max((0, 1, 2), key=lambda p: fwd_d[di][p] + bwd_d[di][p])
-        res = reconstruct_from_d(di, best_p)
-        if res is not None:
+    for kind, sites, fwd, bwd in (
+        (0, donors, fwd_d, bwd_d),
+        (1, acceptors, fwd_a, bwd_a),
+    ):
+        for idx, site in enumerate(sites):
+            if site.is_seed:
+                continue
+            best_p = max((0, 1, 2), key=lambda p: fwd[idx][p] + bwd[idx][p])
+            res = reconstruct(kind, idx, best_p)
+            if res is None:
+                continue
             chain, mean_sc = res
-            if chain not in locus.seed_chains and mean_sc >= baseline_mean:
+            if chain not in locus.seed_chains and mean_sc > baseline_mean:
                 found[chain] = max(found.get(chain, neg_inf), mean_sc)
 
-    for ai, a in enumerate(acceptors):
-        if a.is_seed:
-            continue
-        best_p = max((0, 1, 2), key=lambda p: fwd_a[ai][p] + bwd_a[ai][p])
-        res = reconstruct_from_a(ai, best_p)
-        if res is not None:
-            chain, mean_sc = res
-            if chain not in locus.seed_chains and mean_sc >= baseline_mean:
-                found[chain] = max(found.get(chain, neg_inf), mean_sc)
-
-    out: list[AltChain] = []
-    for chain, sc in sorted(found.items(), key=lambda x: (-x[1], x[0])):
-        u5, u3 = locus.utrs.get((chain[0][0], chain[-1][1]), ([], []))
-        out.append(
-            AltChain(locus.seqid, locus.strand, locus.gene_id, chain, sc, u5, u3)
+    return [
+        AltChain(
+            locus.seqid,
+            locus.strand,
+            locus.gene_id,
+            chain,
+            sc,
+            *locus.utrs.get((chain[0][0], chain[-1][1]), ([], [])),
         )
-    return out
+        for chain, sc in sorted(found.items(), key=lambda x: (-x[1], x[0]))
+    ]
 
 
 def build_alt_chains(

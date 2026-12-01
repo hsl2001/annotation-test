@@ -2,7 +2,7 @@
 CWT 특징의 splicing site 참/거짓 판별 능력을 기반으로, 
 기존 gene annotator를 돌린 후에 이 툴을 돌리면
 더 정확하게 exon-intron structure를 정의하면서도 alternative splicing을 잘 찾아내는
-gene annotation polisher를 만드는 것이다.
+gene annotation add-on를 만드는 것이다.
 
 # 정량목표
 accuracy.py를 기반으로 truth와 비교했을 때

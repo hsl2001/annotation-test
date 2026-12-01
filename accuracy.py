@@ -192,20 +192,29 @@ def calculate(ref: list[Transcript], pred: list[Transcript]) -> dict[str, Counts
     return totals
 
 
+def format_value(value: object, pct: bool) -> str:
+    return ("NA" if value is None else f"{value:.2%}") if pct else str(value)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("-r", "--reference", required=True)
     parser.add_argument("-q", "--query", required=True)
+    parser.add_argument("-s", "--seed")
     parser.add_argument("--protein-coding-only", action="store_true")
     parser.add_argument("--format", choices=("text", "tsv", "json"), default="text")
     args = parser.parse_args(argv)
     try:
         ref, ref_meta = read_gff3(args.reference)
         pred, pred_meta = read_gff3(args.query)
+        seed = read_gff3(args.seed)[0] if args.seed else None
         if args.protein_coding_only:
             ref = [t for t in ref if t.spans["CDS"]]
             pred = [t for t in pred if t.spans["CDS"]]
+            if seed is not None:
+                seed = [t for t in seed if t.spans["CDS"]]
         result = calculate(ref, pred)
+        seed_result = calculate(ref, seed) if seed is not None else None
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     if args.format == "json":
@@ -255,14 +264,19 @@ def main(argv: list[str] | None = None) -> int:
         ]
         for name in ORDER:
             d = result[name].as_dict()
+            sd = seed_result[name].as_dict() if seed_result is not None else None
             rows.append(
                 (
                     name,
                     *(
-                        "NA" if d[k] is None else f"{d[k]:.2%}"
-                        for k in ("f1", "precision", "recall")
+                        format_value(d[k], k in ("f1", "precision", "recall"))
+                        + (
+                            ""
+                            if sd is None
+                            else f" ({format_value(sd[k], k in ('f1', 'precision', 'recall'))})"
+                        )
+                        for k in ("f1", "precision", "recall", "tp", "fp", "fn")
                     ),
-                    *(str(d[k]) for k in ("tp", "fp", "fn")),
                 )
             )
         widths = [max(map(len, column)) for column in zip(*rows)]

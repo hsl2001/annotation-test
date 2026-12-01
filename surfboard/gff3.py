@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import gzip
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
@@ -129,9 +128,7 @@ def write_gff3(
     records: list[tuple[str, str, str, int, int, str, str, str, dict[str, str]]],
     sequence_regions: dict[str, int],
 ) -> None:
-    path = str(path)
-    opener = gzip.open if path.endswith(".gz") else open
-    with opener(path, "wt", encoding="utf-8") as handle:
+    with open_text(path, "wt") as handle:
         handle.write("##gff-version 3\n")
         for seqid, length in sequence_regions.items():
             handle.write(f"##sequence-region {seqid} 1 {length}\n")
