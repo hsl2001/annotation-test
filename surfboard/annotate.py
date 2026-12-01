@@ -1,25 +1,27 @@
 from __future__ import annotations
 
-from bisect import bisect_right
+from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
 
-from surfboard.chains import Chain
+from surfboard.chains import AltChain
 from surfboard.gff3 import Span, Transcript, merge
-from surfboard.seq import to_genomic_interval, to_tx_interval, tx_codes
+from surfboard.seq import STOP_CODONS, revcomp, to_genomic_interval
 
-TYPE_ORDER = {
+STOP_TRIPLETS = set(STOP_CODONS)
+FEATURE_ORDER = {
     "gene": 0,
     "mRNA": 1,
     "exon": 2,
-    "CDS": 3,
-    "five_prime_UTR": 4,
+    "five_prime_UTR": 3,
+    "CDS": 4,
     "three_prime_UTR": 5,
 }
+GffRecord = tuple[str, str, str, int, int, str, str, str, dict[str, str]]
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class Model:
     seqid: str
     strand: str
@@ -27,408 +29,199 @@ class Model:
     tid: str
     exons: list[Span]
     cds: list[Span]
-    five_prime_utr: list[Span]
-    three_prime_utr: list[Span]
+    utr5: list[Span]
+    utr3: list[Span]
+    source: str
 
 
-def subtract_intervals(spans: list[Span], removals: list[Span]) -> list[Span]:
-    pieces = list(spans)
-    for remove_start, remove_end in removals:
-        remaining = []
-        for start, end in pieces:
-            if remove_end < start or remove_start > end:
-                remaining.append((start, end))
-                continue
-            if start < remove_start:
-                remaining.append((start, remove_start - 1))
-            if remove_end < end:
-                remaining.append((remove_end + 1, end))
-        pieces = remaining
-    return sorted(pieces)
+def _validate_cds(
+    cds_genomic: list[Span], strand: str, genome: dict[str, np.ndarray], seqid: str
+) -> bool:
+    if not cds_genomic:
+        return False
+    codes = genome[seqid]
+    for idx in range(len(cds_genomic) - 1):
+        if cds_genomic[idx][1] >= cds_genomic[idx + 1][0]:
+            return False
+    ordered = cds_genomic if strand == "+" else list(reversed(cds_genomic))
+    parts = [
+        codes[a - 1 : b] if strand == "+" else revcomp(codes[a - 1 : b])
+        for a, b in ordered
+    ]
+    spliced = np.concatenate(parts)
+    if len(spliced) < 6 or len(spliced) % 3 != 0:
+        return False
+    for pos in range(0, len(spliced) - 3, 3):
+        codon = (int(spliced[pos]), int(spliced[pos + 1]), int(spliced[pos + 2]))
+        if codon in STOP_TRIPLETS:
+            return False
+    return True
 
 
-def seed_utr_spans(
-    transcript: Transcript, genome: dict[str, np.ndarray]
-) -> tuple[list[Span], list[Span]]:
-    five = transcript.spans.get("five_prime_UTR", [])
-    three = transcript.spans.get("three_prime_UTR", [])
-    if five or three:
-        return merge(five), merge(three)
-    exons = transcript.spans.get("exon", [])
-    cds = transcript.spans.get("CDS", [])
-    if not exons or not cds:
-        return [], []
-    utr = subtract_intervals(exons, cds)
-    first_cds = min(start for start, _ in cds)
-    last_cds = max(end for _, end in cds)
-    if transcript.strand == "+":
-        five = [span for span in utr if span[1] < first_cds]
-        three = [span for span in utr if span[0] > last_cds]
-    else:
-        five = [span for span in utr if span[0] > last_cds]
-        three = [span for span in utr if span[1] < first_cds]
-    return merge(five), merge(three)
-
-
-def chain_exons(chain: Chain, genome_length: int) -> list[Span]:
-    tx_exons = [(chain.start.tx_start, chain.donors[0].tx_start - 1)]
-    for index, (donor, acceptor) in enumerate(zip(chain.donors, chain.acceptors)):
-        if index + 1 < len(chain.donors):
-            tx_exons.append(
-                (acceptor.tx_start + 2, chain.donors[index + 1].tx_start - 1)
-            )
-        else:
-            tx_exons.append((acceptor.tx_start + 2, chain.stop.tx_start + 2))
-    return sorted(
-        to_genomic_interval(start, end, chain.strand, genome_length)
-        for start, end in tx_exons
-    )
-
-
-def overlap(start_a: int, end_a: int, start_b: int, end_b: int) -> int:
-    return max(0, min(end_a, end_b) - max(start_a, start_b) + 1)
-
-
-def chain_to_model(
-    chain: Chain,
-    genome: dict[str, np.ndarray],
-    seed_models: dict[tuple[str, int, int, int], Transcript],
-    seed_genes: dict[str, tuple[str, int, int, str]],
-) -> Model:
-    length = len(genome[chain.seqid])
-    exons = chain_exons(chain, length)
-    cds = list(exons)
-    seed = seed_models.get(
-        (chain.seqid, chain.strand, chain.start.tx_start, chain.stop.tx_start)
-    )
-    if seed is not None:
-        five, three = seed_utr_spans(seed, genome)
-    else:
-        five, three = [], []
-    gid = ""
-    best_overlap = 0
-    start, end = exons[0][0], exons[-1][1]
-    for candidate_gid in chain.seed_genes:
-        gene = seed_genes.get(candidate_gid)
-        if gene is None or gene[0] != chain.seqid:
-            continue
-        value = overlap(start, end, gene[1], gene[2])
-        if value > best_overlap:
-            best_overlap = value
-            gid = candidate_gid
-    tid = ""
-    if seed is not None and seed.spans.get("CDS") == cds:
-        tid = seed.tid
-    return Model(
-        chain.seqid,
-        "+" if chain.strand == 0 else "-",
-        gid,
-        tid,
-        exons,
-        cds,
-        five,
-        three,
-    )
-
-
-def transcript_to_model(transcript: Transcript, genome: dict[str, np.ndarray]) -> Model:
-    exons = transcript.spans.get("exon", [])
-    cds = transcript.spans.get("CDS", [])
-    five, three = seed_utr_spans(transcript, genome)
-    return Model(
-        transcript.seqid,
-        transcript.strand,
-        transcript.gid,
-        transcript.tid,
-        exons,
-        cds,
-        five,
-        three,
-    )
-
-
-def filter_seed_overlap(
-    chains: list[Chain],
-    gene_spans: dict[str, tuple[str, int, int, str]],
-    genome: dict[str, np.ndarray],
-    min_seed_overlap: float,
-) -> list[Chain]:
-    kept = []
-    for chain in chains:
-        exons = chain_exons(chain, len(genome[chain.seqid]))
-        chain_start = exons[0][0]
-        chain_end = exons[-1][1]
-        strand = "+" if chain.strand == 0 else "-"
-        matched = False
-        for gid in chain.seed_genes:
-            span = gene_spans.get(gid)
-            if span is None:
-                continue
-            seqid, seed_start, seed_end, seed_strand = span
-            if seqid != chain.seqid or seed_strand != strand:
-                continue
-            overlap_bases = max(
-                0, min(chain_end, seed_end) - max(chain_start, seed_start) + 1
-            )
-            if overlap_bases >= min_seed_overlap * (seed_end - seed_start + 1):
-                matched = True
-                break
-        if matched or min_seed_overlap <= 0:
-            kept.append(chain)
-    return kept
-
-
-def filter_single_exon_overlaps(
-    chains: list[Chain], models: list[Model], genome: dict[str, np.ndarray]
-) -> list[Chain]:
-    by_loc: dict[tuple[str, str], list[tuple[int, int]]] = {}
-    for model in models:
-        if model.exons:
-            by_loc.setdefault((model.seqid, model.strand), []).append(
-                (model.exons[0][0], model.exons[-1][1])
-            )
-    index = {}
-    for key, values in by_loc.items():
-        values.sort()
-        index[key] = ([value[0] for value in values], values)
-    kept = []
-    for chain in chains:
-        exons = chain_exons(chain, len(genome[chain.seqid]))
-        start, end = exons[0][0], exons[-1][1]
-        strand = "+" if chain.strand == 0 else "-"
-        entry = index.get((chain.seqid, strand))
-        overlapping = False
-        if entry is not None:
-            starts, intervals = entry
-            position = bisect_right(starts, end) - 1
-            while position >= 0:
-                interval_start, interval_end = intervals[position]
-                if interval_end < start:
-                    break
-                if interval_start <= end:
-                    overlapping = True
-                    break
-                position -= 1
-        if overlapping and chain.seed_count < 2:
-            continue
-        kept.append(chain)
-    return kept
-
-
-def group_models(
-    models: list[Model],
-) -> list[tuple[str, list[Model]]]:
-    groups: dict[str, list[Model]] = {}
-    novel: list[Model] = []
-    for model in models:
-        if model.gid:
-            groups.setdefault(model.gid, []).append(model)
-        else:
-            novel.append(model)
-    novel.sort(key=lambda model: (model.seqid, model.strand, model.exons[0][0]))
-    active: list[list] = []
-    novel_groups: list[list] = []
-    for model in novel:
-        start, end = model.exons[0][0], model.exons[-1][1]
-        active = [group for group in active if group[3] >= start]
-        overlapping = [
-            group
-            for group in active
-            if group[0] == model.seqid and group[1] == model.strand
-        ]
-        if overlapping:
-            merged = overlapping[0]
-            for group in overlapping[1:]:
-                merged[4].extend(group[4])
-                merged[3] = max(merged[3], group[3])
-                active.remove(group)
-            merged[4].append(model)
-            merged[3] = max(merged[3], end)
-        else:
-            group = [model.seqid, model.strand, start, end, [model]]
-            active.append(group)
-            novel_groups.append(group)
-    seed_by_loc: dict[tuple[str, str], list[tuple[int, int, str]]] = {}
-    for gid, seed_models in groups.items():
-        seqid = seed_models[0].seqid
-        strand = seed_models[0].strand
-        start = min(model.exons[0][0] for model in seed_models)
-        end = max(model.exons[-1][1] for model in seed_models)
-        seed_by_loc.setdefault((seqid, strand), []).append((start, end, gid))
-    seed_index: dict[tuple[str, str], tuple[list[int], list[tuple[int, int, str]]]] = {}
-    for key, values in seed_by_loc.items():
-        values.sort()
-        seed_index[key] = ([value[0] for value in values], values)
-    novel_index = 1
-    for seqid, strand, start, end, group_models_ in novel_groups:
-        entry = seed_index.get((seqid, strand))
-        best_gid = None
-        best_overlap = 0
-        if entry is not None:
-            starts, intervals = entry
-            index = bisect_right(starts, end) - 1
-            while index >= 0:
-                seed_start, seed_end, gid = intervals[index]
-                if seed_end < start:
-                    break
-                value = overlap(start, end, seed_start, seed_end)
-                if value > best_overlap:
-                    best_overlap = value
-                    best_gid = gid
-                index -= 1
-        if best_gid is not None:
-            for model in group_models_:
-                model.gid = best_gid
-            groups[best_gid].extend(group_models_)
-        else:
-            gid = f"novel_gene_{novel_index}"
-            novel_index += 1
-            for model in group_models_:
-                model.gid = gid
-            groups[gid] = group_models_
-    return list(groups.items())
-
-
-def assign_transcript_ids(groups: list[tuple[str, list[Model]]]) -> None:
-    used: set[str] = set()
-    novel_index = 1
-    for gid, models in groups:
-        for model in models:
-            if model.tid and model.tid not in used:
-                used.add(model.tid)
-                continue
-            if gid.startswith("novel_gene_"):
-                while f"novel_mrna_{novel_index}" in used:
-                    novel_index += 1
-                model.tid = f"novel_mrna_{novel_index}"
-                used.add(model.tid)
-                novel_index += 1
-            else:
-                index = 1
-                while f"{gid}.t{index}" in used:
-                    index += 1
-                model.tid = f"{gid}.t{index}"
-                used.add(model.tid)
-
-
-def cds_phases(model: Model) -> dict[Span, int]:
-    ordered = sorted(model.cds, reverse=model.strand == "-")
-    phases = {}
-    cumulative = 0
-    for span in ordered:
-        phases[span] = cumulative % 3
-        cumulative += span[1] - span[0] + 1
+def _cds_phases(cds: list[Span], strand: str) -> list[str]:
+    ordered = list(enumerate(cds))
+    if strand == "-":
+        ordered.reverse()
+    phases = ["0"] * len(cds)
+    cum = 0
+    for idx, (a, b) in ordered:
+        phases[idx] = str((3 - (cum % 3)) % 3)
+        cum += b - a + 1
     return phases
 
 
-def build_records(
-    groups: list[tuple[str, list[Model]]],
-) -> list[tuple[str, str, str, int, int, str, str, str, dict[str, str]]]:
-    records = []
-    for gid, models in groups:
-        gene_start = min(model.exons[0][0] for model in models)
-        gene_end = max(model.exons[-1][1] for model in models)
-        seqid = models[0].seqid
-        strand = models[0].strand
-        records.append(
-            (seqid, "sc", "gene", gene_start, gene_end, ".", strand, ".", {"ID": gid})
+def build_output_records(
+    seed_transcripts: list[Transcript],
+    alt_chains: list[AltChain],
+    genome: dict[str, np.ndarray],
+) -> list[GffRecord]:
+    models: list[Model] = []
+    seen_chains: set[tuple[str, str, tuple[Span, ...]]] = set()
+
+    for tr in seed_transcripts:
+        cds = list(tr.spans.get("CDS", []))
+        exons = list(tr.spans.get("exon", [])) or list(cds)
+        utr5 = list(tr.spans.get("five_prime_UTR", []))
+        utr3 = list(tr.spans.get("three_prime_UTR", []))
+        models.append(
+            Model(tr.seqid, tr.strand, tr.gid, tr.tid, exons, cds, utr5, utr3, "seed")
         )
-        for model in models:
-            start, end = model.exons[0][0], model.exons[-1][1]
+        key_spans = tuple(cds or exons)
+        if key_spans:
+            seen_chains.add((tr.seqid, tr.strand, key_spans))
+
+    alt_counter: dict[str, int] = defaultdict(int)
+    for alt in alt_chains:
+        seq_len = len(genome[alt.seqid])
+        strand_char = "+" if alt.strand == 0 else "-"
+        cds = sorted(
+            to_genomic_interval(a, b, alt.strand, seq_len) for a, b in alt.tx_spans
+        )
+        chain_key = (alt.seqid, strand_char, tuple(cds))
+        if chain_key in seen_chains:
+            continue
+        if not _validate_cds(cds, strand_char, genome, alt.seqid):
+            continue
+        seen_chains.add(chain_key)
+        alt_counter[alt.gene_id] += 1
+        tid = f"{alt.gene_id}.alt_{alt_counter[alt.gene_id]}"
+        exons = merge(cds + alt.utr5 + alt.utr3)
+        models.append(
+            Model(
+                alt.seqid,
+                strand_char,
+                alt.gene_id,
+                tid,
+                exons,
+                cds,
+                alt.utr5,
+                alt.utr3,
+                "surfboard",
+            )
+        )
+
+    by_gene: dict[tuple[str, str, str], list[Model]] = defaultdict(list)
+    for model in models:
+        by_gene[model.seqid, model.strand, model.gid].append(model)
+
+    records: list[GffRecord] = []
+    for (seqid, strand, gid), group in sorted(
+        by_gene.items(),
+        key=lambda kv: (
+            kv[0][0],
+            min(a for m in kv[1] for a, _ in m.exons),
+            max(b for m in kv[1] for _, b in m.exons),
+            kv[0][1],
+            kv[0][2],
+        ),
+    ):
+        g_start = min(a for m in group for a, _ in m.exons)
+        g_end = max(b for m in group for _, b in m.exons)
+        records.append(
+            (seqid, "surfboard", "gene", g_start, g_end, ".", strand, ".", {"ID": gid})
+        )
+        for m in group:
+            t_start = min(a for a, _ in m.exons)
+            t_end = max(b for _, b in m.exons)
             records.append(
                 (
-                    model.seqid,
-                    "sc",
+                    seqid,
+                    m.source,
                     "mRNA",
-                    start,
-                    end,
+                    t_start,
+                    t_end,
                     ".",
-                    model.strand,
+                    strand,
                     ".",
-                    {"ID": model.tid, "Parent": gid},
+                    {"ID": m.tid, "Parent": gid},
                 )
             )
-            for index, span in enumerate(model.exons, 1):
+            for idx, (a, b) in enumerate(m.exons, 1):
                 records.append(
                     (
-                        model.seqid,
-                        "sc",
+                        seqid,
+                        m.source,
                         "exon",
-                        span[0],
-                        span[1],
+                        a,
+                        b,
                         ".",
-                        model.strand,
+                        strand,
                         ".",
-                        {"ID": f"{model.tid}.exon.{index}", "Parent": model.tid},
+                        {"ID": f"{m.tid}.exon.{idx}", "Parent": m.tid},
                     )
                 )
-            phases = cds_phases(model)
-            for index, span in enumerate(sorted(model.cds), 1):
+            for idx, (a, b) in enumerate(m.utr5, 1):
                 records.append(
                     (
-                        model.seqid,
-                        "sc",
-                        "CDS",
-                        span[0],
-                        span[1],
+                        seqid,
+                        m.source,
+                        "five_prime_UTR",
+                        a,
+                        b,
                         ".",
-                        model.strand,
-                        str(phases[span]),
-                        {"ID": f"{model.tid}.CDS.{index}", "Parent": model.tid},
+                        strand,
+                        ".",
+                        {"ID": f"{m.tid}.utr5.{idx}", "Parent": m.tid},
                     )
                 )
-            for feature, spans in (
-                ("five_prime_UTR", model.five_prime_utr),
-                ("three_prime_UTR", model.three_prime_utr),
-            ):
-                for index, span in enumerate(spans, 1):
-                    records.append(
-                        (
-                            model.seqid,
-                            "sc",
-                            feature,
-                            span[0],
-                            span[1],
-                            ".",
-                            model.strand,
-                            ".",
-                            {
-                                "ID": f"{model.tid}.{feature}.{index}",
-                                "Parent": model.tid,
-                            },
-                        )
+            phases = _cds_phases(m.cds, strand)
+            for idx, ((a, b), phase) in enumerate(zip(m.cds, phases), 1):
+                records.append(
+                    (
+                        seqid,
+                        m.source,
+                        "CDS",
+                        a,
+                        b,
+                        ".",
+                        strand,
+                        phase,
+                        {"ID": f"{m.tid}.cds.{idx}", "Parent": m.tid},
                     )
+                )
+            for idx, (a, b) in enumerate(m.utr3, 1):
+                records.append(
+                    (
+                        seqid,
+                        m.source,
+                        "three_prime_UTR",
+                        a,
+                        b,
+                        ".",
+                        strand,
+                        ".",
+                        {"ID": f"{m.tid}.utr3.{idx}", "Parent": m.tid},
+                    )
+                )
+
     records.sort(
-        key=lambda record: (
-            record[0],
-            record[3],
-            record[4],
-            TYPE_ORDER.get(record[2], 99),
+        key=lambda r: (
+            r[0],
+            r[3],
+            r[4],
+            FEATURE_ORDER.get(r[2], 9),
+            r[6],
+            r[8].get("ID", ""),
         )
     )
     return records
-
-
-def validate_model(model: Model, genome: dict[str, np.ndarray]) -> bool:
-    if not model.cds:
-        return True
-    total = sum(end - start + 1 for start, end in model.cds)
-    if total % 3:
-        return False
-    for left, right in zip(model.exons, model.exons[1:]):
-        if left[1] >= right[0]:
-            return False
-    strand = 0 if model.strand == "+" else 1
-    codes = tx_codes(genome, model.seqid, strand)
-    length = len(codes)
-    tx_cds = sorted(
-        to_tx_interval(start, end - start + 1, strand, length)
-        for start, end in model.cds
-    )
-    first_start = tx_cds[0][0]
-    last_end = tx_cds[-1][1]
-    start_codon = codes[first_start - 1 : first_start + 2]
-    stop_codon = codes[last_end - 3 : last_end]
-    if list(start_codon) != [0, 3, 2]:
-        return False
-    return list(stop_codon) in ([3, 0, 0], [3, 0, 2], [3, 2, 0])

@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import argparse
 import json
-from bisect import bisect_left
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import pairwise
 
 from surfboard.gff3 import Span, Transcript, merge, parse_gff3
 
 Loc = tuple[str, str]
-IntervalKey = tuple[str, str, int, int]
 Chain = tuple[str, str, tuple[Span, ...]]
+Locus = tuple[set[Chain], set[Chain]]
 ORDER = (
     "nt",
     "exon-segment",
@@ -39,6 +39,9 @@ class Counts:
     @property
     def prediction(self) -> int:
         return self.tp + self.fp
+
+    def __add__(self, other: Counts) -> Counts:
+        return Counts(self.tp + other.tp, self.fp + other.fp, self.fn + other.fn)
 
     def as_dict(self) -> dict:
         total = self.reference + self.prediction
@@ -73,40 +76,60 @@ def chain_keys(transcripts: list[Transcript]) -> set[Chain]:
     }
 
 
+def group_loci(rchains: set[Chain], pchains: set[Chain]) -> list[Locus]:
+    by_loc: dict[Loc, list[tuple[int, int, bool, Chain]]] = defaultdict(list)
+    for is_ref, chains in ((True, rchains), (False, pchains)):
+        for chain in chains:
+            seqid, strand, spans = chain
+            by_loc[seqid, strand].append((spans[0][0], spans[-1][1], is_ref, chain))
+    loci: list[Locus] = []
+    for items in by_loc.values():
+        items.sort(key=lambda item: (item[0], item[1]))
+        ref_set: set[Chain] = set()
+        pred_set: set[Chain] = set()
+        cur_end = -1
+        for start, end, is_ref, chain in items:
+            if (ref_set or pred_set) and start > cur_end:
+                loci.append((ref_set, pred_set))
+                ref_set, pred_set = set(), set()
+                cur_end = end
+            else:
+                cur_end = max(cur_end, end)
+            (ref_set if is_ref else pred_set).add(chain)
+        if ref_set or pred_set:
+            loci.append((ref_set, pred_set))
+    return loci
+
+
 def exact_counts(ref: set, pred: set) -> Counts:
     tp = len(ref & pred)
     return Counts(tp, len(pred) - tp, len(ref) - tp)
 
 
-def coverage(chains: set[Chain], envelope: bool = False) -> dict[Loc, list[Span]]:
-    by_loc = defaultdict(list)
-    for seqid, strand, spans in chains:
-        by_loc[seqid, strand].extend(
-            [(spans[0][0], spans[-1][1])] if envelope else spans
-        )
-    return {loc: merge(spans) for loc, spans in by_loc.items()}
-
-
-def base_counts(ref: set[Chain], pred: set[Chain]) -> Counts:
-    a, b = coverage(ref), coverage(pred)
-    nref = sum(y - x + 1 for spans in a.values() for x, y in spans)
-    npred = sum(y - x + 1 for spans in b.values() for x, y in spans)
+def span_overlap(a: list[Span], b: list[Span]) -> int:
     overlap = 0
-    for loc, xspans in a.items():
-        yspans = b.get(loc, [])
-        i = j = 0
-        while i < len(xspans) and j < len(yspans):
-            x0, x1 = xspans[i]
-            y0, y1 = yspans[j]
-            overlap += max(0, min(x1, y1) - max(x0, y0) + 1)
-            if x1 <= y1:
-                i += 1
-            else:
-                j += 1
-    return Counts(overlap, npred - overlap, nref - overlap)
+    i = j = 0
+    while i < len(a) and j < len(b):
+        x0, x1 = a[i]
+        y0, y1 = b[j]
+        overlap += max(0, min(x1, y1) - max(x0, y0) + 1)
+        if x1 <= y1:
+            i += 1
+        else:
+            j += 1
+    return overlap
 
 
-def intron_keys(chains: set[Chain]) -> set[IntervalKey]:
+def locus_nt_counts(rchains: set[Chain], pchains: set[Chain]) -> Counts:
+    rcov = merge([span for _, _, spans in rchains for span in spans])
+    pcov = merge([span for _, _, spans in pchains for span in spans])
+    nref = sum(y - x + 1 for x, y in rcov)
+    npred = sum(y - x + 1 for x, y in pcov)
+    tp = span_overlap(rcov, pcov)
+    return Counts(tp, npred - tp, nref - tp)
+
+
+def intron_keys(chains: set[Chain]) -> set[tuple[str, str, int, int]]:
     return {
         (seqid, strand, b + 1, c - 1)
         for seqid, strand, spans in chains
@@ -115,7 +138,9 @@ def intron_keys(chains: set[Chain]) -> set[IntervalKey]:
     }
 
 
-def junction_sites(introns: set[IntervalKey], site: str) -> set[tuple[str, str, int]]:
+def junction_sites(
+    introns: set[tuple[str, str, int, int]], site: str
+) -> set[tuple[str, str, int]]:
     return {
         (seqid, strand, a if (strand == "+") == (site == "donor") else b)
         for seqid, strand, a, b in introns
@@ -129,45 +154,20 @@ def coding_sites(chains: set[Chain], site: str) -> set[tuple[str, str, int]]:
     }
 
 
-def alternative_chains(transcripts: list[Transcript]) -> set[Chain]:
-    groups = defaultdict(set)
-    for t in transcripts:
-        spans = t.spans.get("CDS") or t.spans.get("exon")
-        if spans:
-            groups[t.gid, t.seqid, t.strand].add(tuple(spans))
-    return {
-        (seqid, strand, c)
-        for (_, seqid, strand), forms in groups.items()
-        if len(forms) > 1
-        for c in forms
-    }
-
-
-def overlapping(chains: set[Chain], regions: dict[Loc, list[Span]]) -> set[Chain]:
-    result = set()
-    for seqid, strand, spans in chains:
-        intervals = regions.get((seqid, strand), [])
-        i = bisect_left(intervals, (spans[-1][1] + 1,)) - 1
-        if i >= 0 and intervals[i][1] >= spans[0][0]:
-            result.add((seqid, strand, spans))
-    return result
-
-
-def calculate(ref: list[Transcript], pred: list[Transcript]) -> dict[str, Counts]:
-    rchains, pchains = chain_keys(ref), chain_keys(pred)
+def score_locus(locus: Locus) -> dict[str, Counts]:
+    rchains, pchains = locus
     ri, pi = intron_keys(rchains), intron_keys(pchains)
-    regions = coverage(alternative_chains(ref) | alternative_chains(pred), True)
+    is_alt = len(rchains) > 1 or len(pchains) > 1
+    chain_counts = exact_counts(rchains, pchains)
     result = {
-        "nt": base_counts(rchains, pchains),
+        "nt": locus_nt_counts(rchains, pchains),
         "exon-segment": exact_counts(
             {(s, d, a, b) for s, d, spans in rchains for a, b in spans},
             {(s, d, a, b) for s, d, spans in pchains for a, b in spans},
         ),
         "intron-segment": exact_counts(ri, pi),
-        "transcript-CDS-chain": exact_counts(rchains, pchains),
-        "alternative-isoform": exact_counts(
-            overlapping(rchains, regions), overlapping(pchains, regions)
-        ),
+        "transcript-CDS-chain": chain_counts,
+        "alternative-isoform": chain_counts if is_alt else Counts(0, 0, 0),
     }
     for site in ("donor", "acceptor"):
         result[f"{site}-site"] = exact_counts(
@@ -180,12 +180,23 @@ def calculate(ref: list[Transcript], pred: list[Transcript]) -> dict[str, Counts
     return result
 
 
+def calculate(ref: list[Transcript], pred: list[Transcript]) -> dict[str, Counts]:
+    loci = group_loci(chain_keys(ref), chain_keys(pred))
+    totals = {name: Counts(0, 0, 0) for name in ORDER}
+    if not loci:
+        return totals
+    with ThreadPoolExecutor() as pool:
+        for partial in pool.map(score_locus, loci):
+            for name in ORDER:
+                totals[name] = totals[name] + partial[name]
+    return totals
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("-r", "--reference", required=True)
     parser.add_argument("-q", "--query", required=True)
     parser.add_argument("--protein-coding-only", action="store_true")
-
     parser.add_argument("--format", choices=("text", "tsv", "json"), default="text")
     args = parser.parse_args(argv)
     try:

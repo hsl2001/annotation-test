@@ -15,9 +15,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from accuracy import read_gff3
-from surfboard.cwt_features import (
+from surfboard.cwt import (
     LUT,
-    NUC_CHANNELS,
     PERIODS,
     W0,
     CwtFeatureBank,
@@ -32,7 +31,7 @@ GROUP_CONFIG = {
     "RC_DSS": ("-", "AC", 1, 1),
     "RC_ASS": ("-", "CT", 1, 1),
 }
-FEATURE_CHANNELS = 12 * len(PERIODS) + NUC_CHANNELS
+FEATURE_CHANNELS = 12 * len(PERIODS)
 GENES_PER_DATASET = 200
 MATCH_THRESHOLD = 0.3
 TEMPLATE_PATH = "splice_templates_train_100genes.npz"

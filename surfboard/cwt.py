@@ -4,11 +4,12 @@ import math
 from itertools import permutations
 
 import numpy as np
+from numba import njit
 from scipy.fft import fft, ifft, next_fast_len
 
-from surfboard.seq import revcomp
+from surfboard.seq import LUT, open_text, read_fasta, revcomp
 
-PERIODS = (2, 3, 4, 5)
+PERIODS = (2, 3)
 W0 = 6.0
 MORLET_LIMIT = 8.0
 NODES = np.array(
@@ -165,9 +166,27 @@ class CwtFeatureBank:
             offset += size
         return result
 
-    def gather(self, positions: np.ndarray, strands: np.ndarray) -> np.ndarray:
+    def gather(
+        self, positions: np.ndarray, strands: np.ndarray, width: int = 1
+    ) -> np.ndarray:
         positions = np.asarray(positions, np.int64)
         strands = np.asarray(strands)
+        if width > 1:
+            step = np.where(strands == 0, 1, -1)
+            return np.hstack(
+                [
+                    self.gather(positions + offset * step, strands)
+                    for offset in range(width)
+                ]
+            )
+        if width > 1:
+            step = np.where(strands == 0, 1, -1)
+            return np.hstack(
+                [
+                    self.gather(positions + offset * step, strands)
+                    for offset in range(width)
+                ]
+            )
         features = np.zeros((len(positions), self.channels), np.float32)
         overlaps = (positions >= -self.max_radius) & (
             positions < self.length + self.max_radius
@@ -180,3 +199,44 @@ class CwtFeatureBank:
                     oriented = self.length - 1 - oriented
                 features[mask] = self._gather_groups(codes, [oriented])[0]
         return features
+
+
+@njit
+def _motif_mask(sequence: np.ndarray, motifs: np.ndarray, lengths: np.ndarray):
+    n = sequence.shape[0]
+    mask = np.zeros(n, dtype=np.bool_)
+    for row in range(motifs.shape[0]):
+        k = lengths[row]
+        for start in range(n - k + 1):
+            hit = True
+            for offset in range(k):
+                if sequence[start + offset] != motifs[row, offset]:
+                    hit = False
+                    break
+            if hit:
+                mask[start] = True
+    return mask
+
+
+def cwt_features(
+    bank: CwtFeatureBank,
+    positions: np.ndarray,
+    strands: np.ndarray,
+    width: int = 1,
+) -> np.ndarray:
+    return bank.gather(positions, strands, width=width)
+
+
+__all__ = [
+    "LUT",
+    "MORLET_LIMIT",
+    "PERIODS",
+    "W0",
+    "CwtFeatureBank",
+    "_motif_mask",
+    "build_kernel",
+    "cwt_features",
+    "morlet_integral",
+    "open_text",
+    "read_fasta",
+]

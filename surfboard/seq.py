@@ -9,6 +9,7 @@ LUT = np.full(256, 4, np.uint8)
 for _code, _value in zip(b"ACGTacgt", (0, 1, 2, 3, 0, 1, 2, 3)):
     LUT[_code] = _value
 COMPLEMENT = np.array([3, 2, 1, 0, 4], np.uint8)
+STOP_CODONS = ((3, 0, 0), (3, 0, 2), (3, 2, 0))
 
 
 def open_text(path: str | Path):
@@ -54,11 +55,6 @@ def revcomp(codes: np.ndarray) -> np.ndarray:
     return COMPLEMENT[codes[::-1]]
 
 
-def tx_codes(genome: dict[str, np.ndarray], seqid: str, strand: int) -> np.ndarray:
-    codes = genome[seqid]
-    return codes if strand == 0 else revcomp(codes)
-
-
 def to_tx_interval(
     plus_start: int, length: int, strand: int, genome_length: int
 ) -> tuple[int, int]:
@@ -73,12 +69,3 @@ def to_genomic_interval(
     if strand == 0:
         return tx_start, tx_end
     return genome_length - tx_end + 1, genome_length - tx_start + 1
-
-
-def codon_positions(codes: np.ndarray, codon: tuple[int, int, int]) -> np.ndarray:
-    if len(codes) < 3:
-        return np.empty(0, np.int64)
-    mask = (
-        (codes[:-2] == codon[0]) & (codes[1:-1] == codon[1]) & (codes[2:] == codon[2])
-    )
-    return np.flatnonzero(mask).astype(np.int64) + 1
