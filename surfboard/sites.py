@@ -154,6 +154,24 @@ def extract_seed_info(
     return seed_sites, valid_pairs, min(intron_lens, default=4), loci
 
 
+def _slice_cwt_with_energy(
+    needed: np.ndarray,
+    raw_all: np.ndarray,
+    energy_all: np.ndarray,
+    g_pos: np.ndarray,
+    step: int,
+    width: int,
+) -> np.ndarray:
+    offs = np.arange(-1, width + 1, dtype=np.int64) * step
+    idx = np.searchsorted(needed, g_pos[:, None] + offs[None, :])
+    n = len(g_pos)
+    base = raw_all[idx[:, 1 : width + 1]].reshape(n, -1)
+    e_blk = energy_all[idx]
+    energy = e_blk[:, 1 : width + 1, :].reshape(n, -1)
+    d_energy = ((e_blk[:, 2:, :] - e_blk[:, :-2, :]) / 2.0).reshape(n, -1)
+    return np.hstack((base, energy, d_energy))
+
+
 def _score_sites(
     features: np.ndarray, is_seed: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -203,8 +221,13 @@ def build_candidates(
         seq_len = len(codes)
         bank = CwtFeatureBank(codes, radius=ss_radius)
         out: dict[tuple[int, str, str], tuple[np.ndarray, np.ndarray]] = {}
+        n_kernels = len(bank.kernel_ffts)
+        n_maps = bank.channels // (2 * n_kernels)
         for strand in (0, 1):
             tx = tx_seqs[seqid, strand]
+            step = 1 if strand == 0 else -1
+            pending: list[tuple[str, str, np.ndarray, np.ndarray]] = []
+            need_parts: list[np.ndarray] = []
             for role, motifs in motifs_by_role.items():
                 spans = merged_by_ssr.get((seqid, strand, role))
                 if not spans:
@@ -222,11 +245,26 @@ def build_candidates(
                     if not len(tx_pos):
                         continue
                     g_pos = tx_pos - 1 if strand == 0 else (seq_len - tx_pos)
-                    st_arr = np.full(len(tx_pos), strand, dtype=np.int8)
-                    out[strand, role, motif] = (
-                        tx_pos,
-                        bank.gather(g_pos, st_arr, width=len(motif)),
-                    )
+                    pending.append((role, motif, tx_pos, g_pos))
+                    offs = np.arange(-1, len(motif) + 1, dtype=np.int64) * step
+                    need_parts.append((g_pos[:, None] + offs[None, :]).ravel())
+            if not pending:
+                continue
+            needed = np.unique(np.concatenate(need_parts))
+            raw_all = bank.gather(
+                needed, np.full(len(needed), strand, dtype=np.int8), width=1
+            )
+            rs = raw_all.reshape(len(needed), n_kernels, 2, n_maps)
+            energy_all = (rs[:, :, 0, :] ** 2 + rs[:, :, 1, :] ** 2).reshape(
+                len(needed), n_kernels * n_maps
+            )
+            for role, motif, tx_pos, g_pos in pending:
+                out[strand, role, motif] = (
+                    tx_pos,
+                    _slice_cwt_with_energy(
+                        needed, raw_all, energy_all, g_pos, step, len(motif)
+                    ),
+                )
         return out
 
     seqids = list(genome)

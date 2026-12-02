@@ -13,3 +13,4 @@ wheels/
 *.npz
 
 note/
+data/whole_genome/

@@ -47,12 +47,13 @@ ParsedAnnotations = tuple[
     ExonSets, KmerBounds, bool, ExclusionSpans, SpliceSites, list[TranscriptFeatures]
 ]
 MotifTables = tuple[list[ArrayPair], list[Arr]]
-AbsRenderTask = tuple[str, Arr, Arr, list[int], int, Path]
+AbsRenderTask = tuple[str, Arr, Arr, list[int], int, int, Path]
 
 PLOT_NAMES: tuple[str, ...] = (
     "exons",
     "introns",
     "exons-mutated",
+    "introns-mutated",
     "exon-kmer",
     "control",
     "control-aggt",
@@ -578,9 +579,10 @@ class CwtMatrix:
             raise ValueError("CWT matrix has no scales available for exon k-mer maxima")
 
         peaks: dict[str, int] = {}
+        radius = (mean_profile.shape[-1] - 1) // 2
         boundary_slices = (
-            ("start", slice(ABS_RADIUS - KMER_FLANK, ABS_RADIUS), -KMER_FLANK),
-            ("end", slice(ABS_RADIUS + 1, ABS_RADIUS + KMER_FLANK + 1), 1),
+            ("start", slice(radius - KMER_FLANK, radius), -KMER_FLANK),
+            ("end", slice(radius + 1, radius + KMER_FLANK + 1), 1),
         )
         for boundary_index, (boundary, profile_slice, base_offset) in enumerate(
             boundary_slices
@@ -1128,9 +1130,9 @@ class GenomeData:
 
 
 def _render_abs_task(task: AbsRenderTask) -> None:
-    boundary, image_values, profile, widths, interval_count, output = task
-    positions = np.arange(-ABS_RADIUS, ABS_RADIUS + 1)
-    extent = (-ABS_RADIUS - 0.5, ABS_RADIUS + 0.5, 0, interval_count)
+    boundary, image_values, profile, widths, interval_count, radius, output = task
+    positions = np.arange(-radius, radius + 1)
+    extent = (-radius - 0.5, radius + 0.5, 0, interval_count)
     figure, axes = plt.subplots(
         2,
         len(widths),
@@ -1170,8 +1172,8 @@ def _render_abs_task(task: AbsRenderTask) -> None:
         energy_axis.grid(axis="y", color="#888888", alpha=0.2, linewidth=0.6)
         for axis in (image_axis, energy_axis):
             axis.set_xticks(
-                (-ABS_RADIUS, 0, ABS_RADIUS),
-                (f"-{ABS_RADIUS}", "0", f"+{ABS_RADIUS}"),
+                (-radius, 0, radius),
+                (f"-{radius}", "0", f"+{radius}"),
                 fontsize=8,
             )
             axis.set_xlim(extent[:2])
@@ -1777,14 +1779,18 @@ class CwtPlotter:
 
         exons = genome.exon_sets["exons"]
         exon_aggregate = (
-            cwt.aggregate_boundaries(exons, args.rows) if "exons" in names else None
+            cwt.aggregate_boundaries(exons, args.rows, args.radius)
+            if "exons" in names
+            else None
         )
         kmer_cache: tuple[dict[str, list[KmerHit]], dict[str, int], int] | None = None
         if "exon-kmer" in names:
             multi_exons = genome.exon_sets["multi-exons"]
             if not multi_exons:
                 raise ValueError("No multi-exon features found for exon-kmer")
-            multi_exon_aggregate = cwt.aggregate_boundaries(multi_exons, args.rows)
+            multi_exon_aggregate = cwt.aggregate_boundaries(
+                multi_exons, args.rows, args.radius
+            )
             kmer_cache = cwt.kmer_maxima(
                 multi_exons,
                 genome.sequences,
@@ -1808,6 +1814,7 @@ class CwtPlotter:
                     np.ascontiguousarray(aggregate[1][index]),
                     cwt.widths,
                     interval_count,
+                    args.radius,
                     output,
                 )
                 for index, boundary in enumerate(BOUNDARIES)
@@ -1832,13 +1839,13 @@ class CwtPlotter:
                         "No multi-exon features found for first-last-exons"
                     )
                 queue_absolute_plot(
-                    cwt.aggregate_boundaries(first_exons, args.rows),
+                    cwt.aggregate_boundaries(first_exons, args.rows, args.radius),
                     len(first_exons),
                     output,
                     (0,),
                 )
                 queue_absolute_plot(
-                    cwt.aggregate_boundaries(last_exons, args.rows),
+                    cwt.aggregate_boundaries(last_exons, args.rows, args.radius),
                     len(last_exons),
                     output,
                     (1,),
@@ -1900,7 +1907,7 @@ class CwtPlotter:
                 aggregate = (
                     exon_aggregate
                     if group == "exons" and exon_aggregate is not None
-                    else cwt.aggregate_boundaries(selected, args.rows)
+                    else cwt.aggregate_boundaries(selected, args.rows, args.radius)
                 )
                 queue_absolute_plot(
                     aggregate,
@@ -2150,6 +2157,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=max(1, os.cpu_count() or 1),
     )
     parser.add_argument("-n", "--rows", type=positive_integer, default=1500)
+    parser.add_argument("--radius", type=positive_integer, default=ABS_RADIUS)
     parser.add_argument("-s", "--seed", type=int, default=42)
     parser.add_argument("-f", "--flank", type=nonnegative_integer, default=10)
     parser.add_argument("--pixels", type=positive_integer, default=1600)
