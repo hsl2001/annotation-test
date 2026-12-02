@@ -6,9 +6,9 @@ gene annotation add-on를 만드는 것이다.
 
 # 정량목표
 accuracy.py를 기반으로 truth와 비교했을 때
-- seed gff3 (기존 gene annotator의 결과)보다 exon-segment level f1 score 가 10% 이상 증가할 것. => seed는 반드시 augustus/annevo/helixer 중 하나.
+- seed gff3 (기존 gene annotator의 결과)보다 exon /locus level f1 score 가 10% 이상 증가할 것. => seed는 반드시 augustus/annevo/helixer 중 하나.
 - arabidopsis 데이터에서 helixer, annevo를 넘을 것.
-- 반드시 data/의 모든 데이터에서 exon-segment level f1 score 0.8 + transcript-CDS-chain level f1 score 0.6 넘길 것
+- 반드시 data/의 모든 데이터에서 exon level f1 score 0.8 + transcript-CDS-chain level f1 score 0.6 넘길 것
 
 # 금지사항
 - 하이퍼파라미터, 상수, 상수 분기 조건 도입

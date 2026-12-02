@@ -11,25 +11,32 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
+SPECIES_NAMES = {
+    "arabidopsis": "Arabidopsis",
+    "human": "Human",
+    "mouse": "Mouse",
+    "tomato": "Tomato",
+    "rice": "Rice",
+    "elegans": "Celegans",
+}
 
-def load_locus_rows(
-    csv_path: Path,
+METRICS = {
+    "locus": ("Locus", "locus_f1_recall", "lower right"),
+    "transcript": ("Transcript", "transcript_precision_recall", "upper right"),
+    "exon": ("Exon", "exon_precision_recall", "lower right"),
+}
+
+
+def load_rows(
+    csv_path: Path, metric: str
 ) -> tuple[list[tuple[str, str, float, float]], list[tuple[str, str, float, float]]]:
-    species_names = {
-        "arabidopsis": "Arabidopsis",
-        "human": "Human",
-        "mouse": "Mouse",
-        "tomato": "Tomato",
-        "rice": "Rice",
-        "elegans": "Celegans",
-    }
     seeds: list[tuple[str, str, float, float]] = []
     surfboards: list[tuple[str, str, float, float]] = []
     with csv_path.open(newline="") as handle:
         for row in csv.DictReader(handle):
-            if row["metric"] != "locus":
+            if row["metric"] != metric:
                 continue
-            species = species_names[row["truth"].split(".")[1]]
+            species = SPECIES_NAMES[row["truth"].split(".")[1]]
             precision = float(row["precision"])
             recall = float(row["recall"])
             tool = row["tool"]
@@ -41,8 +48,10 @@ def load_locus_rows(
     return seeds, surfboards
 
 
-def render_locus_plot(
+def render_plot(
     output_path: Path,
+    metric_label: str,
+    species_loc: str,
     seeds: list[tuple[str, str, float, float]],
     surfboards: list[tuple[str, str, float, float]] | None = None,
 ) -> None:
@@ -95,8 +104,8 @@ def render_locus_plot(
     ticks = np.arange(0.0, 1.01, 0.1)
     ax.set_xticks(ticks)
     ax.set_yticks(ticks)
-    ax.set_xlabel("Locus Precision", fontsize=11.5)
-    ax.set_ylabel("Locus Recall", fontsize=11.5)
+    ax.set_xlabel(f"{metric_label} Precision", fontsize=11.5)
+    ax.set_ylabel(f"{metric_label} Recall", fontsize=11.5)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.grid(True, linestyle="--", alpha=0.5, color="#d0d0d0", zorder=0)
@@ -153,7 +162,7 @@ def render_locus_plot(
     ax.legend(
         handles=species_handles,
         title="Species",
-        loc="lower right",
+        loc=species_loc,
         ncol=2,
         frameon=True,
         framealpha=0.9,
@@ -166,17 +175,33 @@ def render_locus_plot(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--csv", type=Path, default=Path("accuracy.csv"))
+    parser.add_argument(
+        "--metrics",
+        nargs="+",
+        choices=tuple(METRICS),
+        default=list(METRICS),
+    )
     args = parser.parse_args(argv)
 
-    seeds, surfboards = load_locus_rows(args.csv)
-    jobs = (
-        (Path("locus_f1_recall.png"), None),
-        (Path("locus_f1_recall_with_surfboard.png"), surfboards),
-    )
+    jobs: list[tuple[Path, str, str, list, list | None]] = []
+    for metric in args.metrics:
+        label, prefix, species_loc = METRICS[metric]
+        seeds, surfboards = load_rows(args.csv, metric)
+        jobs.append((Path(f"{prefix}.png"), label, species_loc, seeds, None))
+        jobs.append(
+            (
+                Path(f"{prefix}_with_surfboard.png"),
+                label,
+                species_loc,
+                seeds,
+                surfboards,
+            )
+        )
+
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
         futures = [
-            pool.submit(render_locus_plot, out_path, seeds, sb_rows)
-            for out_path, sb_rows in jobs
+            pool.submit(render_plot, out_path, label, species_loc, seeds, sb_rows)
+            for out_path, label, species_loc, seeds, sb_rows in jobs
         ]
         for future in futures:
             future.result()
