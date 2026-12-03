@@ -195,11 +195,18 @@ def pca_embedding(features):
     return PCA(n_components=2, random_state=SEED).fit_transform(features)
 
 
-def plot(output, max_positives=MAX_POSITIVES, window=None, embed=umap_embedding):
+def plot(
+    output,
+    max_positives=MAX_POSITIVES,
+    window=None,
+    embed=umap_embedding,
+    datasets=DATASETS,
+):
     figure, axes = plt.subplots(
-        len(DATASETS), len(KINDS), figsize=(6 * len(KINDS), 6 * len(DATASETS))
+        len(datasets), len(KINDS), figsize=(6 * len(KINDS), 6 * len(datasets))
     )
-    for row, (label, fasta, truth) in enumerate(DATASETS):
+    axes = np.atleast_2d(axes)
+    for row, (label, fasta, truth) in enumerate(datasets):
         features, labels, kinds = load(fasta, truth, max_positives, window)
         for column, kind in enumerate(KINDS):
             ax = axes[row, column]
@@ -210,7 +217,7 @@ def plot(output, max_positives=MAX_POSITIVES, window=None, embed=umap_embedding)
                 continue
             embedding = embed(features[mask])
             score = float(silhouette_score(embedding, y))
-            for value, color, marker in ((0, "#1f77b4", "o"), (1, "#d62728", "^")):
+            for value, color, marker in ((0, "#339cd1", "o"), (1, "#de600f", "^")):
                 selected = y == value
                 if selected.any():
                     ax.scatter(
@@ -225,8 +232,8 @@ def plot(output, max_positives=MAX_POSITIVES, window=None, embed=umap_embedding)
             ax.set_xticks([])
             ax.set_yticks([])
     handles = [
-        Line2D([], [], marker="o", linestyle="", color="#1f77b4", label="negative"),
-        Line2D([], [], marker="^", linestyle="", color="#d62728", label="positive"),
+        Line2D([], [], marker="o", linestyle="", color="#339cd1", label="negative"),
+        Line2D([], [], marker="^", linestyle="", color="#de600f", label="positive"),
     ]
     figure.legend(handles=handles, loc="lower center", ncol=2)
     figure.tight_layout(rect=(0, 0.03, 1, 0.99))
@@ -254,16 +261,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="umap_chr5")
     parser.add_argument("--max-positives", type=int, default=MAX_POSITIVES)
-    parser.add_argument(
-        "--csv",
-        default=None,
-        help="export the joint UMAP embedding instead of plotting",
-    )
+    parser.add_argument("--datasets", nargs="+", default=None)
+    parser.add_argument("--csv", default=None)
     args = parser.parse_args()
+    datasets = (
+        tuple(d for d in DATASETS if d[0] in set(args.datasets))
+        if args.datasets
+        else DATASETS
+    )
     if args.csv is not None:
         export_csv(args.csv, args.max_positives)
     else:
-        plot(args.output, args.max_positives)
+        plot(args.output, args.max_positives, datasets=datasets)
 
 
 if __name__ == "__main__":
