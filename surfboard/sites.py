@@ -80,7 +80,7 @@ def extract_seed_info(
 ) -> tuple[
     set[tuple[str, int, int, str, str]],
     set[tuple[str, str]],
-    int,
+    list[int],
     list[SeedLocus],
 ]:
     seed_sites: set[tuple[str, int, int, str, str]] = set()
@@ -151,7 +151,7 @@ def extract_seed_info(
                     utrs,
                 )
             )
-    return seed_sites, valid_pairs, min(intron_lens, default=4), loci
+    return seed_sites, valid_pairs, intron_lens, loci
 
 
 def _slice_cwt_with_energy(

@@ -65,12 +65,21 @@ def _is_split_stop(
     return (b0, b1, b2) in STOP_TRIPLETS
 
 
+def _intron_len_ll(length: int, log_mean: float, log_std: float) -> float:
+    if log_std == 0.0:
+        return 0.0
+    z = (math.log(length) - log_mean) / log_std
+    return -0.5 * z * z
+
+
 def _solve_locus(
     locus: SeedLocus,
     donors: list[CandidateSite],
     acceptors: list[CandidateSite],
     valid_pairs: set[tuple[str, str]],
     min_intron_len: int,
+    log_mean: float,
+    log_std: float,
     tx: np.ndarray,
     stops_mod: tuple[np.ndarray, np.ndarray, np.ndarray],
 ) -> list[AltChain]:
@@ -80,19 +89,18 @@ def _solve_locus(
         return []
     d_map = {d.tx_start: d.score for d in donors}
     a_map = {a.tx_start: a.score for a in acceptors}
-    seed_means = [
-        sum(vals) / len(vals)
-        for chain in locus.seed_chains
-        if len(chain) >= 2
-        and (
-            vals := [
-                val
-                for (_, left), (right, _) in pairwise(chain)
-                for val in (d_map.get(left + 1), a_map.get(right - 2))
-                if val is not None
-            ]
-        )
-    ]
+    seed_means: list[float] = []
+    for chain in locus.seed_chains:
+        if len(chain) < 2:
+            continue
+        vals = [
+            d_sc + a_sc + _intron_len_ll(right - left - 1, log_mean, log_std)
+            for (_, left), (right, _) in pairwise(chain)
+            if (d_sc := d_map.get(left + 1)) is not None
+            and (a_sc := a_map.get(right - 2)) is not None
+        ]
+        if vals:
+            seed_means.append(sum(vals) / len(vals))
     baseline_mean = max(0.0, max(seed_means, default=0.0))
 
     nd = len(donors)
@@ -104,18 +112,20 @@ def _solve_locus(
     d_sc = [d.score for d in donors]
     a_sc = [a.score for a in acceptors]
 
-    d_to_a: list[list[int]] = [[] for _ in range(nd)]
-    a_from_d: list[list[int]] = [[] for _ in range(na)]
+    d_to_a: list[list[tuple[int, float]]] = [[] for _ in range(nd)]
+    a_from_d: list[list[tuple[int, float]]] = [[] for _ in range(na)]
     for di, d in enumerate(donors):
         d_end = d.tx_start + 1
         for ai, a in enumerate(acceptors):
+            intron_len = a.tx_start - d.tx_start + 2
             if (
                 a.tx_start > d_end
-                and a.tx_start - d.tx_start + 2 >= min_intron_len
+                and intron_len >= min_intron_len
                 and (d.motif, a.motif) in valid_pairs
             ):
-                d_to_a[di].append(ai)
-                a_from_d[ai].append(di)
+                ll = _intron_len_ll(intron_len, log_mean, log_std)
+                d_to_a[di].append((ai, ll))
+                a_from_d[ai].append((di, ll))
 
     a_to_d: list[list[tuple[int, int, int]]] = [[] for _ in range(na)]
     d_from_a: list[list[tuple[int, int, int]]] = [[] for _ in range(nd)]
@@ -163,14 +173,14 @@ def _solve_locus(
                     fwd_d[idx][np_] = cand
                     fwd_d_prev[idx][np_] = (1, ai, p)
         else:
-            for di in a_from_d[idx]:
+            for di, ll in a_from_d[idx]:
                 for p in (0, 1, 2):
                     base = fwd_d[di][p]
                     if math.isinf(base) or _is_split_stop(
                         tx, d_pos[di] - 1, a_pos[idx] + 2, p
                     ):
                         continue
-                    cand = base + a_sc[idx]
+                    cand = base + a_sc[idx] + ll
                     if cand > fwd_a[idx][p]:
                         fwd_a[idx][p] = cand
                         fwd_a_prev[idx][p] = (di, p)
@@ -194,14 +204,14 @@ def _solve_locus(
 
     for _, kind, idx in reversed(events):
         if kind == 0:
-            for ai in d_to_a[idx]:
+            for ai, ll in d_to_a[idx]:
                 for p in (0, 1, 2):
                     suf = bwd_a[ai][p]
                     if math.isinf(suf) or _is_split_stop(
                         tx, d_pos[idx] - 1, a_pos[ai] + 2, p
                     ):
                         continue
-                    cand = a_sc[ai] + suf
+                    cand = a_sc[ai] + ll + suf
                     if cand > bwd_d[idx][p]:
                         bwd_d[idx][p] = cand
                         bwd_d_next[idx][p] = (ai, p)
@@ -270,7 +280,7 @@ def _solve_locus(
             exons.append((cur_start, i_s - 1))
             cur_start = i_e + 1
         exons.append((cur_start, stop_pos))
-        return tuple(exons), (fwd_sc + bwd_sc) / (2 * len(all_introns))
+        return tuple(exons), (fwd_sc + bwd_sc) / len(all_introns)
 
     found: dict[tuple[Span, ...], float] = {}
     for kind, sites, fwd, bwd in (
@@ -305,11 +315,19 @@ def build_alt_chains(
     loci: list[SeedLocus],
     candidates: list[CandidateSite],
     valid_pairs: set[tuple[str, str]],
-    min_intron_len: int,
+    intron_lens: list[int],
     tx_seqs: dict[tuple[str, int], np.ndarray],
     stops_map: dict[tuple[str, int], tuple[np.ndarray, np.ndarray, np.ndarray]],
     workers: int,
 ) -> list[AltChain]:
+    min_intron_len = min(intron_lens, default=4)
+    if len(intron_lens) >= 2:
+        log_lens = np.log(np.asarray(intron_lens, dtype=np.float64))
+        log_mean = float(log_lens.mean())
+        log_std = float(log_lens.std())
+    else:
+        log_mean = 0.0
+        log_std = 0.0
     donors_by_ss: dict[tuple[str, int], list[CandidateSite]] = defaultdict(list)
     acceptors_by_ss: dict[tuple[str, int], list[CandidateSite]] = defaultdict(list)
     for site in candidates:
@@ -344,6 +362,8 @@ def build_alt_chains(
             a_list[a0:a1],
             valid_pairs,
             min_intron_len,
+            log_mean,
+            log_std,
             tx_seqs[key],
             stops_map[key],
         )
