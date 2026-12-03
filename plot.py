@@ -2163,12 +2163,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pixels", type=positive_integer, default=1600)
     parser.add_argument("--periods", nargs="+", type=float, default=PERIODS)
     parser.add_argument("--dpi", type=positive_integer, default=160)
+    parser.add_argument(
+        "--mapping",
+        choices=("low-intron", "bp"),
+        default="low-intron",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.mapping == "bp":
+        BASE[:] = np.array(
+            [1.0 + 0.0j, 0.0 + 1.0j, 0.0 - 1.0j, -1.0 + 0.0j, 0.0j],
+            dtype=np.complex64,
+        )
     try:
         CwtPlotter.run(args)
     except (

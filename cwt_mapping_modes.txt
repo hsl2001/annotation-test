@@ -1,0 +1,18 @@
+CWT Base Mapping Modes
+
+1. BP:
+   A = 1
+   C = i
+   G = -i
+   T = -1
+
+2. Low Intron Energy:
+   A = (1 + i) / sqrt(2)
+   C = (-1 - i) / sqrt(2)
+   G = (-1 + i) / sqrt(2)
+   T = (1 - i) / sqrt(2)
+or
+   A = i
+   C = -i
+   G = -1
+   T = 1
