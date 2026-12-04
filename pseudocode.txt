@@ -8,7 +8,7 @@ SURFBOARD 전체 실행 흐름 요약
    - 겹치는 전사체 구간을 병합하여 Locus 단위(시작 좌표, seed 체인, UTR 정보 포함) 구성
 3. CWT 특징 추출 및 후보 스플라이스 사이트 스코어링
    - Locus 구간 내 motif 출현 위치에 대해 6가지 복소수 매핑 × Morlet CWT(period 2, 3) 특징(실수/허수, 에너지, 에너지 미분 총 96차원) 추출
-   - (role, motif)별 balanced / unbalanced 로지스틱 회귀 학습 후, seed는 balanced 점수, non-seed는 unbalanced 점수 부여
+   - (role, motif)별 balanced / unbalanced LinearSVC 학습 후, seed는 balanced 점수, non-seed는 unbalanced 점수 부여
    - 의심스러운 seed 사이트(score <= 0)가 포함된 병합 구간 내에서만 non-seed 후보 유지
 4. Stop Codon 인덱싱
    - 각 (seqid, strand)에서 TAA/TAG/TGA 위치를 mod 3별로 사전 인덱싱
@@ -18,12 +18,12 @@ SURFBOARD 전체 실행 흐름 요약
      (1) non-seed 사이트 통과 최적 체인 복원
      (2) 내부 exon 제거 (Exon Skipping)
      (3) 인접 exon 병합 (Intron Retention)
-6. 거짓 Seed 제거 및 의심 유전자 판별
-   - 5-mer coding Markov model(frame 0/1/2 vs 비코딩 배경)로 단일-exon seed의 coding LLR 검증 (LLR <= 0 제거)
-   - 다중-exon seed는 스플라이스 사이트 점수 합 검증 (합 <= 0 제거, 일부 사이트 <= 0인 유전자는 suspect_gids로 표시)
+6. 거짓 Seed 제거
+   - 단일-exon 또는 strand가 +/-가 아닌 전사체는 그대로 유지
+   - 다중-exon seed는 스플라이스 사이트 점수 합 검증 (합 <= 0이면 거짓 seed로 간주해 제거)
 7. 최종 GFF3 생성 및 출력
    - AltChain CDS 유효성 검증(비겹침, 3의 배수 길이, 내부 stop codon 없음)
-   - suspect_gids 중 유효한 alt 체인이 존재하는 유전자는 기존 seed를 alt로 교체하고, 중복 체인 제거 후 GFF3 출력
+   - 유지된 seed(kept_transcripts)와 중복되지 않는 유효한 alt 체인을 .alt_k 아이소폼으로 추가해 GFF3 출력
 
 ================================================================================
 SURFBOARD 전체 실행 흐름 (Pseudocode)
@@ -45,9 +45,8 @@ FUNCTION run(fasta_path, seed_gff3_path, output_path, target_path, workers):
     6. stops_map  <- stop_positions_by_mod(tx_seqs)
     7. alt_chains <- build_alt_chains(loci, candidates, valid_pairs, intron_lens,
                                       tx_seqs, stops_map, workers)
-    8. (kept_transcripts, suspect_gids) <- prune_false_seed(genome, transcripts,
-                                                            tx_seqs, candidates)
-    9. records <- build_output_records(kept_transcripts, alt_chains, genome, suspect_gids)
+    8. kept <- prune_false_seed(transcripts, tx_seqs, candidates)
+    9. records <- build_output_records(kept, alt_chains, genome)
    10. write_gff3(output_path, records, sequence_regions)
 
    11. IF target_path is given:
@@ -134,8 +133,8 @@ FUNCTION build_candidates(genome, tx_seqs, seed_sites, loci, workers):
         전체 서열에서 해당 (role, motif)의 features X와 is_seed 라벨 수집
         X <- z-score 표준화
 
-        clf_bal   <- LogisticRegression(class_weight="balanced").fit(X, is_seed)
-        clf_unbal <- LogisticRegression().fit(X, is_seed)
+        clf_bal   <- LinearSVC(class_weight="balanced", random_state=0).fit(X, is_seed)
+        clf_unbal <- LinearSVC(random_state=0).fit(X, is_seed)
 
         # seed 사이트는 balanced 모델 점수, non-seed 사이트는 unbalanced 모델 점수 사용
         scores <- where(is_seed, clf_bal.decision_function(X), clf_unbal.decision_function(X))
@@ -236,77 +235,52 @@ FUNCTION _solve_locus(locus, donors, acceptors, ...):
 
 
 --------------------------------------------------------------------------------
-5. 거짓 Seed 제거 및 의심 유전자 판별 (surfboard/sites.py :: prune_false_seed)
+5. 거짓 Seed 제거 (surfboard/sites.py :: prune_false_seed)
 --------------------------------------------------------------------------------
-FUNCTION prune_false_seed(genome, transcripts, tx_seqs, candidates):
-    # 5-mer Coding Markov Model 학습 (Laplace smoothing=1)
-    #   counts[1..3, ctx, base]: seed CDS의 codon frame 0, 1, 2별 5-mer 전이 빈도
-    #   counts[0,    ctx, base]: seed CDS로 덮이지 않은 비코딩(background) 영역의 5-mer 빈도
-    log_em <- log(counts / sum(counts, axis=base))
-
+FUNCTION prune_false_seed(transcripts, tx_seqs, candidates):
     score_map <- {(seqid, strand, tx_start, role): score for c in candidates if c.is_seed}
     kept <- []
-    suspect_gids <- {}
 
     FOR tr IN transcripts:
-        IF tr에 CDS가 없거나 strand가 +/-가 아님:
+        IF tr에 CDS가 없거나 len(CDS) < 2 또는 strand가 +/-가 아님:
             kept.append(tr)
             CONTINUE
 
-        IF 단일 exon CDS (len(tx_spans) == 1):
-            IF _coding_llr_5mer(tx, cds, log_em) > 0.0:
-                kept.append(tr)
-            # LLR <= 0이면 거짓 단일-exon seed로 간주하여 제거
-        ELSE (다중 exon CDS):
-            각 intron의 (donor_score, acceptor_score) 조회
-            IF sum(d + a for d, a in site_vals) > 0.0:
-                kept.append(tr)
-                IF any(d <= 0.0 OR a <= 0.0):
-                    suspect_gids.add(tr.gid)   # 일부 사이트가 의심스러움 -> 대체 후보 대상
-            # 전체 합 <= 0이면 거짓 다중-exon seed로 간주하여 제거
+        각 인접 exon 쌍의 (donor_score, acceptor_score) 조회 (없으면 0.0)
+        IF sum(d + a for d, a in site_vals) > 0.0:
+            kept.append(tr)
+        # 전체 합 <= 0이면 거짓 다중-exon seed로 간주하여 제거
 
-    RETURN (kept or transcripts), suspect_gids
+    RETURN (kept or transcripts)
 
 
 --------------------------------------------------------------------------------
 6. 최종 GFF3 레코드 생성 및 출력 (surfboard/annotate.py :: build_output_records)
 --------------------------------------------------------------------------------
-FUNCTION build_output_records(kept_transcripts, alt_chains, genome, suspect_gids):
-    # [6-1] AltChain 검증
-    valid_alts <- []
-    alt_gids   <- {}
-    FOR alt IN alt_chains:
-        cds <- alt.tx_spans를 genomic 좌표로 변환 및 정렬
-        IF _validate_cds(cds):   # 비겹침, 길이>=6, 3의 배수, 내부 stop codon 없음
-            valid_alts.append((alt, strand, cds))
-            alt_gids.add(alt.gene_id)
-
-    # 의심 유전자(suspect_gids) 중 유효한 alt 체인이 생성된 유전자는 seed를 alt로 교체
-    replaced <- suspect_gids INTERSECT alt_gids
-
-    # [6-2] 모델 병합 및 중복 제거
+FUNCTION build_output_records(seed_transcripts, alt_chains, genome):
+    # [6-1] Seed 모델 적재 및 중복 체인 집합 구성
     models <- []
     seen_chains <- {}
 
-    FOR tr IN kept_transcripts:
-        IF tr.gid in replaced:
-            CONTINUE   # 의심 seed 제거 (유효한 alt로 대체됨)
+    FOR tr IN seed_transcripts:
         models.append(Model(tr, source="seed"))
         seen_chains.add((seqid, strand, cds or exons))
 
-    FOR (alt, strand, cds) IN valid_alts:
-        IF (seqid, strand, cds) in seen_chains:
-            CONTINUE
-        seen_chains.add((seqid, strand, cds))
-        models.append(Model(
-            alt, tid=f"{gene_id}.alt_{k}",
-            exons=merge(cds + utr5 + utr3), source="surfboard"
-        ))
+    # [6-2] AltChain 검증 및 추가
+    FOR alt IN alt_chains:
+        cds <- alt.tx_spans를 genomic 좌표로 변환 및 정렬
+        IF (seqid, strand, cds) not in seen_chains
+           AND _validate_cds(cds):   # 비겹침, 길이>=6, 3의 배수, 내부 stop codon 없음
+            seen_chains.add((seqid, strand, cds))
+            models.append(Model(
+                alt, tid=f"{gene_id}.alt_{k}",
+                exons=merge(cds + utr5 + utr3), source="surfboard"
+            ))
 
     # [6-3] 유전자별 GFF3 계층 레코드 생성
     models를 (seqid, strand, gid)로 그룹화
     FOR gene_group:
-        gene 레코드 생성 (min exon start ~ max exon end)
+        gene 레코드 생성 (source="surfboard", min exon start ~ max exon end)
         FOR model IN gene_group:
             mRNA 레코드 생성
             exon, five_prime_UTR, CDS (phase 계산 포함), three_prime_UTR 레코드 생성
