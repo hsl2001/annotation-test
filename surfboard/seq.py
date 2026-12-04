@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 LUT = np.full(256, 4, np.uint8)
-for _code, _value in zip(b"ACGTacgt", (0, 1, 2, 3, 0, 1, 2, 3)):
+for _code, _value in zip(b"ACGTacgt", (0, 1, 2, 3, 0, 1, 2, 3), strict=True):
     LUT[_code] = _value
 COMPLEMENT = np.array([3, 2, 1, 0, 4], np.uint8)
 STOP_CODONS = ((3, 0, 0), (3, 0, 2), (3, 2, 0))

@@ -12,7 +12,7 @@ import numpy as np
 from matplotlib.lines import Line2D
 from sklearn.metrics import silhouette_score
 
-from surfboard.cwt import PERIODS, W0, CwtFeatureBank, cwt_features, read_fasta
+from cwt_plot import PERIODS, W0, CwtFeatureBank, cwt_features, read_fasta
 from umap_ss_plot import (
     DATASETS,
     KINDS,

@@ -15,7 +15,7 @@ import umap
 from matplotlib.lines import Line2D
 from sklearn.metrics import silhouette_score
 
-from surfboard.cwt import (
+from cwt_plot import (
     COMPLEMENT as COMPLEMENT,
     LUT,
     MAPPINGS as MAPPINGS,

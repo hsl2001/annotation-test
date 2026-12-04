@@ -5,15 +5,10 @@ import os
 from pathlib import Path
 
 from surfboard.annotate import build_output_records
-from surfboard.chains import build_alt_chains
+from surfboard.chains import correct_transcripts
 from surfboard.gff3 import parse_gff3, write_gff3
 from surfboard.seq import build_tx_seqs, read_fasta
-from surfboard.sites import (
-    build_candidates,
-    extract_seed_info,
-    prune_false_seed,
-    stop_positions_by_mod,
-)
+from surfboard.sites import build_candidates, extract_seed_info
 
 
 def default_output(seed_path: str) -> str:
@@ -32,20 +27,16 @@ def run(args: argparse.Namespace) -> None:
         if transcript.seqid not in genome:
             raise ValueError(f"seed seqid {transcript.seqid!r} is absent from FASTA")
     tx_seqs = build_tx_seqs(genome)
-    seed_sites, valid_pairs, intron_lens, loci = extract_seed_info(transcripts, tx_seqs)
-    candidates = build_candidates(genome, tx_seqs, seed_sites, loci, args.workers)
-    stops_map = stop_positions_by_mod(tx_seqs)
-    alt_chains = build_alt_chains(
-        loci,
-        candidates,
-        valid_pairs,
-        intron_lens,
-        tx_seqs,
-        stops_map,
-        args.workers,
+    seed_sites, valid_pairs, intron_lens, merged_by_ss = extract_seed_info(
+        transcripts, tx_seqs
     )
-    kept = prune_false_seed(transcripts, tx_seqs, candidates)
-    records = build_output_records(kept, alt_chains, genome)
+    candidates = build_candidates(
+        genome, tx_seqs, seed_sites, merged_by_ss, args.workers
+    )
+    corrected = correct_transcripts(
+        transcripts, candidates, valid_pairs, intron_lens, tx_seqs, args.workers
+    )
+    records = build_output_records(corrected)
     write_gff3(
         args.output,
         records,

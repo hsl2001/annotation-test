@@ -4,10 +4,9 @@ import math
 from itertools import permutations
 
 import numpy as np
-from numba import njit
 from scipy.fft import fft, ifft, next_fast_len
 
-from surfboard.seq import LUT, open_text, read_fasta, revcomp
+from surfboard.seq import revcomp
 
 PERIODS = (2, 3)
 W0 = 6.0
@@ -38,11 +37,11 @@ WEIGHTS = np.array(
 )
 ROOTS = np.array([1.0, 1.0j, -1.0, -1.0j], np.complex128)
 MAPPINGS = np.zeros((5, 6), np.complex128)
-for _column, _permutation in enumerate(permutations((1, 2, 3))):
-    MAPPINGS[0, _column] = ROOTS[0]
-    MAPPINGS[1, _column] = ROOTS[_permutation[0]]
-    MAPPINGS[2, _column] = ROOTS[_permutation[1]]
-    MAPPINGS[3, _column] = ROOTS[_permutation[2]]
+for _col, _perm in enumerate(permutations((1, 2, 3))):
+    MAPPINGS[0, _col] = ROOTS[0]
+    MAPPINGS[1, _col] = ROOTS[_perm[0]]
+    MAPPINGS[2, _col] = ROOTS[_perm[1]]
+    MAPPINGS[3, _col] = ROOTS[_perm[2]]
 
 
 def morlet_integral(lower: float, upper: float, w0: float = W0) -> complex:
@@ -115,40 +114,31 @@ class CwtFeatureBank:
             for radius, kernel in kernels
         ]
 
-    def _gather_groups(
-        self, codes: np.ndarray, groups: list[np.ndarray]
-    ) -> list[np.ndarray]:
-        sizes = [len(group) for group in groups]
-        all_positions = np.concatenate(groups) if groups else np.empty(0, np.int64)
-        features = np.empty((len(all_positions), self.channels), np.float32)
-        if not len(all_positions):
-            return [features[:0] for _ in groups]
-        order = np.argsort(all_positions, kind="stable")
-        sorted_positions = all_positions[order]
-        length, chunk, max_radius, n_fft = (
-            self.length,
-            self.chunk,
-            self.max_radius,
-            self.n_fft,
-        )
-        first = (int(sorted_positions[0]) // chunk) * chunk
-        last = (int(sorted_positions[-1]) // chunk) * chunk
-        for start in range(first, last + 1, chunk):
-            end = start + chunk
+    def _gather_sorted(self, codes: np.ndarray, positions: np.ndarray) -> np.ndarray:
+        features = np.empty((len(positions), self.channels), np.float32)
+        if not len(positions):
+            return features
+        order = np.argsort(positions, kind="stable")
+        sorted_positions = positions[order]
+        first = (int(sorted_positions[0]) // self.chunk) * self.chunk
+        last = (int(sorted_positions[-1]) // self.chunk) * self.chunk
+        for start in range(first, last + 1, self.chunk):
+            end = start + self.chunk
             lo = np.searchsorted(sorted_positions, start, side="left")
             hi = np.searchsorted(sorted_positions, end, side="left")
             if lo == hi:
                 continue
             chunk_positions, rows = sorted_positions[lo:hi], order[lo:hi]
-            seg_start = start - max_radius
-            segment = np.full(end - start + 2 * max_radius, 4, np.uint8)
-            valid_start, valid_end = max(seg_start, 0), min(end + max_radius, length)
+            seg_start = start - self.max_radius
+            segment = np.full(end - start + 2 * self.max_radius, 4, np.uint8)
+            valid_start = max(seg_start, 0)
+            valid_end = min(end + self.max_radius, self.length)
             if valid_start < valid_end:
                 segment[valid_start - seg_start : valid_end - seg_start] = codes[
                     valid_start:valid_end
                 ]
             signal_fft = np.asarray(
-                fft(MAPPINGS[segment], n=n_fft, axis=0, workers=-1), np.complex128
+                fft(MAPPINGS[segment], n=self.n_fft, axis=0, workers=-1), np.complex128
             )
             for kernel_index, (radius, kernel_fft) in enumerate(self.kernel_ffts):
                 conv = np.asarray(
@@ -159,26 +149,11 @@ class CwtFeatureBank:
                 features[rows, kernel_index * 12 : (kernel_index + 1) * 12] = np.hstack(
                     (responses.real, responses.imag)
                 ).astype(np.float32)
-        result = []
-        offset = 0
-        for size in sizes:
-            result.append(features[offset : offset + size])
-            offset += size
-        return result
+        return features
 
-    def gather(
-        self, positions: np.ndarray, strands: np.ndarray, width: int = 1
-    ) -> np.ndarray:
+    def gather(self, positions: np.ndarray, strands: np.ndarray) -> np.ndarray:
         positions = np.asarray(positions, np.int64)
         strands = np.asarray(strands)
-        if width > 1:
-            step = np.where(strands == 0, 1, -1)
-            return np.hstack(
-                [
-                    self.gather(positions + offset * step, strands)
-                    for offset in range(width)
-                ]
-            )
         features = np.zeros((len(positions), self.channels), np.float32)
         overlaps = (positions >= -self.max_radius) & (
             positions < self.length + self.max_radius
@@ -189,46 +164,5 @@ class CwtFeatureBank:
                 oriented = positions[mask]
                 if value == 1:
                     oriented = self.length - 1 - oriented
-                features[mask] = self._gather_groups(codes, [oriented])[0]
+                features[mask] = self._gather_sorted(codes, oriented)
         return features
-
-
-@njit
-def _motif_mask(sequence: np.ndarray, motifs: np.ndarray, lengths: np.ndarray):
-    n = sequence.shape[0]
-    mask = np.zeros(n, dtype=np.bool_)
-    for row in range(motifs.shape[0]):
-        k = lengths[row]
-        for start in range(n - k + 1):
-            hit = True
-            for offset in range(k):
-                if sequence[start + offset] != motifs[row, offset]:
-                    hit = False
-                    break
-            if hit:
-                mask[start] = True
-    return mask
-
-
-def cwt_features(
-    bank: CwtFeatureBank,
-    positions: np.ndarray,
-    strands: np.ndarray,
-    width: int = 1,
-) -> np.ndarray:
-    return bank.gather(positions, strands, width=width)
-
-
-__all__ = [
-    "LUT",
-    "MORLET_LIMIT",
-    "PERIODS",
-    "W0",
-    "CwtFeatureBank",
-    "_motif_mask",
-    "build_kernel",
-    "cwt_features",
-    "morlet_integral",
-    "open_text",
-    "read_fasta",
-]
