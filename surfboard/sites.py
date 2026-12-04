@@ -7,7 +7,7 @@ from itertools import pairwise
 
 import numpy as np
 from numba import njit
-from sklearn.linear_model import LogisticRegression
+from sklearn.svm import LinearSVC
 
 from surfboard.cwt import CwtFeatureBank
 from surfboard.gff3 import Span, Transcript, merge
@@ -186,17 +186,23 @@ def _score_sites(
     std[std == 0.0] = 1.0
     x = (x - x.mean(axis=0)) / std
 
-    clf = LogisticRegression()
-    clf.fit(x, is_seed)
-    scores = clf.decision_function(x)
-    return is_seed | (scores > 0.0), scores
+    clf_bal = LinearSVC(class_weight="balanced", random_state=0)
+    clf_bal.fit(x, is_seed)
+    bal_scores = clf_bal.decision_function(x)
+
+    clf_unbal = LinearSVC(random_state=0)
+    clf_unbal.fit(x, is_seed)
+    unbal_scores = clf_unbal.decision_function(x)
+
+    scores = np.where(is_seed, bal_scores, unbal_scores)
+    return is_seed | (unbal_scores > 0.0), scores
 
 
 def build_candidates(
     genome: dict[str, np.ndarray],
     tx_seqs: dict[tuple[str, int], np.ndarray],
     seed_sites: set[tuple[str, int, int, str, str]],
-    ss_radius: int,
+    loci: list[SeedLocus],
     workers: int,
 ) -> list[CandidateSite]:
     role_motifs = sorted({(role, motif) for _, _, _, role, motif in seed_sites})
@@ -206,34 +212,31 @@ def build_candidates(
     for role, motif in role_motifs:
         motifs_by_role[role].append(motif)
 
-    win_by_ssr: dict[tuple[str, int, str], list[Span]] = defaultdict(list)
-    for seqid, strand, tx_start, role, _ in seed_sites:
-        seq_len = len(genome[seqid])
-        win_by_ssr[seqid, strand, role].append(
-            (max(1, tx_start - ss_radius), min(seq_len, tx_start + ss_radius))
-        )
-    merged_by_ssr = {key: merge(v) for key, v in win_by_ssr.items()}
+    loci_by_ss: dict[tuple[str, int], list[Span]] = defaultdict(list)
+    for loc in loci:
+        loci_by_ss[loc.seqid, loc.strand].append((loc.tx_start, loc.tx_end))
+    merged_by_ss = {key: merge(v) for key, v in loci_by_ss.items()}
 
     def extract_seq(
         seqid: str,
     ) -> dict[tuple[int, str, str], tuple[np.ndarray, np.ndarray]]:
         codes = genome[seqid]
         seq_len = len(codes)
-        bank = CwtFeatureBank(codes, radius=ss_radius)
+        bank = CwtFeatureBank(codes, radius=None)
         out: dict[tuple[int, str, str], tuple[np.ndarray, np.ndarray]] = {}
         n_kernels = len(bank.kernel_ffts)
         n_maps = bank.channels // (2 * n_kernels)
         for strand in (0, 1):
+            spans = merged_by_ss.get((seqid, strand))
+            if not spans:
+                continue
             tx = tx_seqs[seqid, strand]
             step = 1 if strand == 0 else -1
+            s_arr = np.array([a for a, _ in spans], dtype=np.int64)
+            e_arr = np.array([b for _, b in spans], dtype=np.int64)
             pending: list[tuple[str, str, np.ndarray, np.ndarray]] = []
             need_parts: list[np.ndarray] = []
             for role, motifs in motifs_by_role.items():
-                spans = merged_by_ssr.get((seqid, strand, role))
-                if not spans:
-                    continue
-                s_arr = np.array([a for a, _ in spans], dtype=np.int64)
-                e_arr = np.array([b for _, b in spans], dtype=np.int64)
                 for motif in motifs:
                     tx_pos = _scan_motif_in_spans(
                         tx,
@@ -307,6 +310,17 @@ def build_candidates(
             k_sub = keep[offset : offset + size]
             s_sub = scores[offset : offset + size]
             sd_sub = all_seed[offset : offset + size]
+            suspect_pos = tx_pos[sd_sub & (s_sub <= 0.0)]
+            if len(suspect_pos):
+                spans = merged_by_ss.get((seqid, strand), [])
+                in_suspect = np.zeros(size, dtype=bool)
+                for a, b in spans:
+                    lo = int(np.searchsorted(suspect_pos, a, side="left"))
+                    if lo < len(suspect_pos) and suspect_pos[lo] <= b:
+                        in_suspect |= (tx_pos >= a) & (tx_pos <= b)
+                k_sub = sd_sub | (k_sub & in_suspect)
+            else:
+                k_sub = sd_sub
             for idx in np.flatnonzero(k_sub):
                 result.append(
                     CandidateSite(
@@ -329,6 +343,35 @@ def build_candidates(
         (site for sites in grouped for site in sites),
         key=lambda s: (s.seqid, s.strand, s.tx_start, s.role),
     )
+
+
+def prune_false_seed(
+    transcripts: list[Transcript],
+    tx_seqs: dict[tuple[str, int], np.ndarray],
+    candidates: list[CandidateSite],
+) -> list[Transcript]:
+    score_map = {
+        (c.seqid, c.strand, c.tx_start, c.role): c.score
+        for c in candidates
+        if c.is_seed
+    }
+    kept: list[Transcript] = []
+    for tr in transcripts:
+        cds = tr.spans.get("CDS")
+        if not cds or len(cds) < 2 or tr.strand not in {"+", "-"}:
+            kept.append(tr)
+            continue
+        strand = 0 if tr.strand == "+" else 1
+        seq_len = len(tx_seqs[tr.seqid, strand])
+        tx_spans = sorted(to_tx_interval(a, b - a + 1, strand, seq_len) for a, b in cds)
+        vals = [
+            score_map.get((tr.seqid, strand, left + 1, "donor"), 0.0)
+            + score_map.get((tr.seqid, strand, right - 2, "acceptor"), 0.0)
+            for (_, left), (right, _) in pairwise(tx_spans)
+        ]
+        if sum(vals) > 0.0:
+            kept.append(tr)
+    return kept or transcripts
 
 
 def stop_positions_by_mod(

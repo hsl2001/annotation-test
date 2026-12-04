@@ -8,7 +8,12 @@ from surfboard.annotate import build_output_records
 from surfboard.chains import build_alt_chains
 from surfboard.gff3 import parse_gff3, write_gff3
 from surfboard.seq import build_tx_seqs, read_fasta
-from surfboard.sites import build_candidates, extract_seed_info, stop_positions_by_mod
+from surfboard.sites import (
+    build_candidates,
+    extract_seed_info,
+    prune_false_seed,
+    stop_positions_by_mod,
+)
 
 
 def default_output(seed_path: str) -> str:
@@ -28,9 +33,7 @@ def run(args: argparse.Namespace) -> None:
             raise ValueError(f"seed seqid {transcript.seqid!r} is absent from FASTA")
     tx_seqs = build_tx_seqs(genome)
     seed_sites, valid_pairs, intron_lens, loci = extract_seed_info(transcripts, tx_seqs)
-    candidates = build_candidates(
-        genome, tx_seqs, seed_sites, args.ss_radius, args.workers
-    )
+    candidates = build_candidates(genome, tx_seqs, seed_sites, loci, args.workers)
     stops_map = stop_positions_by_mod(tx_seqs)
     alt_chains = build_alt_chains(
         loci,
@@ -41,7 +44,8 @@ def run(args: argparse.Namespace) -> None:
         stops_map,
         args.workers,
     )
-    records = build_output_records(transcripts, alt_chains, genome)
+    kept = prune_false_seed(transcripts, tx_seqs, candidates)
+    records = build_output_records(kept, alt_chains, genome)
     write_gff3(
         args.output,
         records,
@@ -69,7 +73,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed-gff3", required=True)
     parser.add_argument("--output")
     parser.add_argument("--target")
-    parser.add_argument("--ss-radius", type=int, default=30)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args(argv)
     if args.output is None:

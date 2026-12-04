@@ -9,10 +9,8 @@ from itertools import pairwise
 import numpy as np
 
 from surfboard.gff3 import Span
-from surfboard.seq import STOP_CODONS
+from surfboard.seq import STOP_TRIPLETS
 from surfboard.sites import CandidateSite, SeedLocus
-
-STOP_TRIPLETS = set(STOP_CODONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,22 +83,46 @@ def _solve_locus(
 ) -> list[AltChain]:
     if not donors or not acceptors or not locus.starts:
         return []
-    if all(d.is_seed for d in donors) and all(a.is_seed for a in acceptors):
-        return []
-    d_map = {d.tx_start: d.score for d in donors}
-    a_map = {a.tx_start: a.score for a in acceptors}
-    seed_means: list[float] = []
-    for chain in locus.seed_chains:
+    d_by_pos = {d.tx_start: d for d in donors}
+    a_by_pos = {a.tx_start: a for a in acceptors}
+
+    def intron_score(left: int, right: int, strict: bool = True) -> float | None:
+        ilen = right - left - 1
+        d = d_by_pos.get(left + 1)
+        a = a_by_pos.get(right - 2)
+        if strict:
+            if (
+                ilen < min_intron_len
+                or d is None
+                or a is None
+                or d.score <= 0.0
+                or a.score <= 0.0
+                or (d.motif, a.motif) not in valid_pairs
+            ):
+                return None
+            return d.score + a.score + _intron_len_ll(ilen, log_mean, log_std)
+        return (
+            (d.score if d is not None else 0.0)
+            + (a.score if a is not None else 0.0)
+            + _intron_len_ll(max(1, ilen), log_mean, log_std)
+        )
+
+    def score_chain(chain: tuple[Span, ...], strict: bool = True) -> float | None:
         if len(chain) < 2:
-            continue
-        vals = [
-            d_sc + a_sc + _intron_len_ll(right - left - 1, log_mean, log_std)
-            for (_, left), (right, _) in pairwise(chain)
-            if (d_sc := d_map.get(left + 1)) is not None
-            and (a_sc := a_map.get(right - 2)) is not None
-        ]
-        if vals:
-            seed_means.append(sum(vals) / len(vals))
+            return None
+        vals: list[float] = []
+        for (_, left), (right, _) in pairwise(chain):
+            sc = intron_score(left, right, strict=strict)
+            if sc is None:
+                return None
+            vals.append(sc)
+        return sum(vals) / len(vals)
+
+    seed_means = [
+        sc
+        for chain in locus.seed_chains
+        if (sc := score_chain(chain, strict=False)) is not None
+    ]
     baseline_mean = max(0.0, max(seed_means, default=0.0))
 
     nd = len(donors)
@@ -272,7 +294,10 @@ def _solve_locus(
                 cur_kind, cur_idx, cur_p = 0, nxt_a[1], nxt_a[2]
 
         all_introns = prefix_introns + suffix_introns
-        if any(d_map[i_s] <= 0.0 or a_map[i_e - 1] <= 0.0 for i_s, i_e in all_introns):
+        if any(
+            d_by_pos[i_s].score <= 0.0 or a_by_pos[i_e - 1].score <= 0.0
+            for i_s, i_e in all_introns
+        ):
             return None
         exons: list[Span] = []
         cur_start = start_pos
@@ -281,6 +306,26 @@ def _solve_locus(
             cur_start = i_e + 1
         exons.append((cur_start, stop_pos))
         return tuple(exons), (fwd_sc + bwd_sc) / len(all_introns)
+
+    def beats_replaced(chain: tuple[Span, ...]) -> bool:
+        c_introns = {(left, right) for (_, left), (right, _) in pairwise(chain)}
+        for seed_chain in locus.seed_chains:
+            s_introns = {
+                (left, right) for (_, left), (right, _) in pairwise(seed_chain)
+            }
+            new_i = c_introns - s_introns
+            old_i = s_introns - c_introns
+            if not new_i or not old_i:
+                continue
+            new_mean = sum(
+                intron_score(l_, r_, strict=False) for l_, r_ in new_i
+            ) / len(new_i)
+            old_mean = sum(
+                intron_score(l_, r_, strict=False) for l_, r_ in old_i
+            ) / len(old_i)
+            if new_mean > old_mean:
+                return True
+        return False
 
     found: dict[tuple[Span, ...], float] = {}
     for kind, sites, fwd, bwd in (
@@ -295,8 +340,67 @@ def _solve_locus(
             if res is None:
                 continue
             chain, mean_sc = res
-            if chain not in locus.seed_chains and mean_sc > baseline_mean:
+            if (
+                chain not in locus.seed_chains
+                and mean_sc > baseline_mean
+                and beats_replaced(chain)
+            ):
                 found[chain] = max(found.get(chain, neg_inf), mean_sc)
+
+    for seed_chain in locus.seed_chains:
+        if len(seed_chain) >= 3:
+            cum = 0
+            for idx in range(1, len(seed_chain) - 1):
+                cum += seed_chain[idx - 1][1] - seed_chain[idx - 1][0] + 1
+                ex_a, ex_b = seed_chain[idx]
+                if (ex_b - ex_a + 1) % 3 != 0:
+                    continue
+                prev_end = seed_chain[idx - 1][1]
+                next_start = seed_chain[idx + 1][0]
+                if _is_split_stop(tx, prev_end, next_start, cum % 3):
+                    continue
+                new_sc = intron_score(prev_end, next_start)
+                if new_sc is None:
+                    continue
+                old_sc = max(
+                    intron_score(prev_end, ex_a, strict=False),
+                    intron_score(ex_b, next_start, strict=False),
+                )
+                if new_sc <= old_sc:
+                    continue
+                skipped = seed_chain[:idx] + seed_chain[idx + 1 :]
+                if skipped in locus.seed_chains:
+                    continue
+                sc = score_chain(skipped)
+                if sc is not None and sc > baseline_mean:
+                    found[skipped] = max(found.get(skipped, neg_inf), sc)
+
+        if len(seed_chain) >= 2:
+            cum = 0
+            for idx in range(len(seed_chain) - 1):
+                ex_a, ex_b = seed_chain[idx]
+                nx_a, nx_b = seed_chain[idx + 1]
+                start_phase = cum % 3
+                cum += ex_b - ex_a + 1
+                ilen = nx_a - ex_b - 1
+                d_s = d_by_pos[ex_b + 1].score if ex_b + 1 in d_by_pos else 0.0
+                a_s = a_by_pos[nx_a - 2].score if nx_a - 2 in a_by_pos else 0.0
+                if (
+                    ilen <= 0
+                    or ilen % 3 != 0
+                    or d_s > 0.0
+                    or a_s > 0.0
+                    or _has_internal_stop(stops_mod, ex_a, nx_b, start_phase)
+                ):
+                    continue
+                retained = seed_chain[:idx] + ((ex_a, nx_b),) + seed_chain[idx + 2 :]
+                if retained in locus.seed_chains:
+                    continue
+                sc = (
+                    score_chain(retained) if len(retained) >= 2 else baseline_mean + 1.0
+                )
+                if sc is not None and sc > baseline_mean:
+                    found[retained] = max(found.get(retained, neg_inf), sc)
 
     return [
         AltChain(

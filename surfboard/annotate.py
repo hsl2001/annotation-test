@@ -7,9 +7,8 @@ import numpy as np
 
 from surfboard.chains import AltChain
 from surfboard.gff3 import Span, Transcript, merge
-from surfboard.seq import STOP_CODONS, revcomp, to_genomic_interval
+from surfboard.seq import STOP_TRIPLETS, revcomp, to_genomic_interval
 
-STOP_TRIPLETS = set(STOP_CODONS)
 FEATURE_ORDER = {
     "gene": 0,
     "mRNA": 1,

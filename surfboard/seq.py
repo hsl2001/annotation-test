@@ -10,6 +10,7 @@ for _code, _value in zip(b"ACGTacgt", (0, 1, 2, 3, 0, 1, 2, 3)):
     LUT[_code] = _value
 COMPLEMENT = np.array([3, 2, 1, 0, 4], np.uint8)
 STOP_CODONS = ((3, 0, 0), (3, 0, 2), (3, 2, 0))
+STOP_TRIPLETS = frozenset(STOP_CODONS)
 
 
 def open_text(path: str | Path, mode: str = "rt"):
