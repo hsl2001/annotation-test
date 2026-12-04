@@ -1,0 +1,315 @@
+================================================================================
+SURFBOARD 전체 실행 흐름 요약
+================================================================================
+1. 입력 로드 및 서열 전처리
+   - FASTA 유전체 서열과 seed GFF3 전사체 정보를 파싱하고, 각 서열의 정방향(+) 및 역상보(-) 서열 생성
+2. Seed 정보 추출 및 Locus 병합
+   - seed 전사체의 인접 exon 경계에서 donor/acceptor 사이트, 허용 motif 쌍, intron 길이 분포 추출
+   - 겹치는 전사체 구간을 병합하여 Locus 단위(시작 좌표, seed 체인, UTR 정보 포함) 구성
+3. CWT 특징 추출 및 후보 스플라이스 사이트 스코어링
+   - Locus 구간 내 motif 출현 위치에 대해 6가지 복소수 매핑 × Morlet CWT(period 2, 3) 특징(실수/허수, 에너지, 에너지 미분 총 96차원) 추출
+   - (role, motif)별 balanced / unbalanced 로지스틱 회귀 학습 후, seed는 balanced 점수, non-seed는 unbalanced 점수 부여
+   - 의심스러운 seed 사이트(score <= 0)가 포함된 병합 구간 내에서만 non-seed 후보 유지
+4. Stop Codon 인덱싱
+   - 각 (seqid, strand)에서 TAA/TAG/TGA 위치를 mod 3별로 사전 인덱싱
+5. Alternative Splicing 체인 탐색
+   - Locus별 Splice Graph 구성 후 reading frame(phase 0, 1, 2)을 유지하며 Forward / Backward DP 수행 (internal/split stop codon 배제)
+   - 세 가지 경로로 신규 후보 체인 생성 및 baseline 초과 필터링:
+     (1) non-seed 사이트 통과 최적 체인 복원
+     (2) 내부 exon 제거 (Exon Skipping)
+     (3) 인접 exon 병합 (Intron Retention)
+6. 거짓 Seed 제거 및 의심 유전자 판별
+   - 5-mer coding Markov model(frame 0/1/2 vs 비코딩 배경)로 단일-exon seed의 coding LLR 검증 (LLR <= 0 제거)
+   - 다중-exon seed는 스플라이스 사이트 점수 합 검증 (합 <= 0 제거, 일부 사이트 <= 0인 유전자는 suspect_gids로 표시)
+7. 최종 GFF3 생성 및 출력
+   - AltChain CDS 유효성 검증(비겹침, 3의 배수 길이, 내부 stop codon 없음)
+   - suspect_gids 중 유효한 alt 체인이 존재하는 유전자는 기존 seed를 alt로 교체하고, 중복 체인 제거 후 GFF3 출력
+
+================================================================================
+SURFBOARD 전체 실행 흐름 (Pseudocode)
+================================================================================
+
+--------------------------------------------------------------------------------
+0. 메인 파이프라인 (surfboard/__main__.py :: run)
+--------------------------------------------------------------------------------
+FUNCTION run(fasta_path, seed_gff3_path, output_path, target_path, workers):
+    1. genome      <- read_fasta(fasta_path)
+    2. transcripts <- parse_gff3(seed_gff3_path)
+       assert 모든 transcript.seqid in genome
+
+    3. tx_seqs <- build_tx_seqs(genome)
+       # 각 (seqid, strand)에 대해 strand 0(+)은 정방향, strand 1(-)은 역상보 서열 생성
+
+    4. (seed_sites, valid_pairs, intron_lens, loci) <- extract_seed_info(transcripts, tx_seqs)
+    5. candidates <- build_candidates(genome, tx_seqs, seed_sites, loci, workers)
+    6. stops_map  <- stop_positions_by_mod(tx_seqs)
+    7. alt_chains <- build_alt_chains(loci, candidates, valid_pairs, intron_lens,
+                                      tx_seqs, stops_map, workers)
+    8. (kept_transcripts, suspect_gids) <- prune_false_seed(genome, transcripts,
+                                                            tx_seqs, candidates)
+    9. records <- build_output_records(kept_transcripts, alt_chains, genome, suspect_gids)
+   10. write_gff3(output_path, records, sequence_regions)
+
+   11. IF target_path is given:
+           accuracy.main(-r target_path, -q output_path, -s seed_gff3_path, --protein-coding-only)
+
+
+--------------------------------------------------------------------------------
+1. Seed 정보 추출 및 Locus 병합 (surfboard/sites.py :: extract_seed_info)
+--------------------------------------------------------------------------------
+FUNCTION extract_seed_info(transcripts, tx_seqs):
+    seed_sites  <- {}   # (seqid, strand, tx_pos, role, motif)
+    valid_pairs <- {}   # (donor_motif, acceptor_motif)
+    intron_lens <- []
+    raw_items   <- map[(seqid, strand) -> list]
+
+    FOR tr IN transcripts (strand in {'+', '-'}):
+        cds <- tr.CDS or tr.exon
+        tx_spans <- sort(to_tx_interval(cds, strand))
+
+        FOR 인접한 (left_exon, right_exon) IN pairwise(tx_spans):
+            d_pos <- left_exon.end + 1
+            a_pos <- right_exon.start - 2
+            d_motif <- tx[d_pos : d_pos+2]
+            a_motif <- tx[a_pos : a_pos+2]
+            IF 'N' not in (d_motif + a_motif):
+                seed_sites.add((seqid, strand, d_pos, "donor", d_motif))
+                seed_sites.add((seqid, strand, a_pos, "acceptor", a_motif))
+                valid_pairs.add((d_motif, a_motif))
+                intron_lens.append(right_exon.start - left_exon.end - 1)
+
+        raw_items[seqid, strand].append(
+            (tx_spans[0].start, tx_spans[-1].end, tr.gid, tx_spans, tr.utr5, tr.utr3)
+        )
+
+    loci <- []
+    FOR (seqid, strand), items IN raw_items:
+        items를 시작 좌표 기준 정렬 후 겹치는 구간끼리 그룹화 (interval clustering)
+        FOR group IN groups:
+            loci.append(SeedLocus(
+                seqid, strand,
+                tx_start    = min(group.start),
+                tx_end      = max(group.end),
+                gene_id     = group[0].gid,
+                starts      = unique_sorted(group.start),
+                seed_chains = set(group.tx_spans),
+                utrs        = {(s, e): (utr5, utr3)}
+            ))
+
+    RETURN (seed_sites, valid_pairs, intron_lens, loci)
+
+
+--------------------------------------------------------------------------------
+2. CWT 특징 추출 및 후보 사이트 스코어링 (surfboard/cwt.py, sites.py :: build_candidates)
+--------------------------------------------------------------------------------
+FUNCTION build_candidates(genome, tx_seqs, seed_sites, loci, workers):
+    role_motifs  <- unique{(role, motif) from seed_sites}
+    merged_by_ss <- (seqid, strand)별 locus 구간 병합(merge)
+
+    # [Phase A] 서열(seqid)별 병렬 CWT 특징 추출
+    PARALLEL FOR seqid IN genome (ThreadPoolExecutor, workers):
+        bank <- CwtFeatureBank(genome[seqid], periods=(2, 3), w0=6.0)
+                # 6가지 복소수 염기 매핑(permutations of {1, i, -1, -i}) x 2개 Morlet 커널
+                # FFT 기반 chunk 단위 컨볼루션 -> 위치당 24채널 (실수부 12 + 허수부 12)
+
+        FOR strand IN (0, 1):
+            spans <- merged_by_ss[seqid, strand]
+            FOR (role, motif) IN role_motifs:
+                tx_pos <- _scan_motif_in_spans(tx_seqs[seqid, strand], spans, motif)
+                g_pos  <- tx_pos를 genomic 0-based 좌표로 변환
+                필요한 좌표 집합 needed에 g_pos + {-1, 0, 1, 2} * step 추가
+
+            raw_all    <- bank.gather(needed, strand, width=1)
+            energy_all <- Re(raw_all)^2 + Im(raw_all)^2   # 위치당 12채널 에너지
+
+            FOR (role, motif, tx_pos, g_pos):
+                # 각 motif 위치(width=2)에 대해:
+                #   base     = raw_all[0, +1]              (48 dim)
+                #   energy   = energy_all[0, +1]           (24 dim)
+                #   d_energy = (energy_all[+1,+2] - energy_all[-1,0]) / 2  (24 dim)
+                features <- concat(base, energy, d_energy)  # 총 96 dim
+
+    # [Phase B] (role, motif)별 병렬 분류기 학습 및 후보 선별
+    PARALLEL FOR (role, motif) IN role_motifs (ThreadPoolExecutor, workers):
+        전체 서열에서 해당 (role, motif)의 features X와 is_seed 라벨 수집
+        X <- z-score 표준화
+
+        clf_bal   <- LogisticRegression(class_weight="balanced").fit(X, is_seed)
+        clf_unbal <- LogisticRegression().fit(X, is_seed)
+
+        # seed 사이트는 balanced 모델 점수, non-seed 사이트는 unbalanced 모델 점수 사용
+        scores <- where(is_seed, clf_bal.decision_function(X), clf_unbal.decision_function(X))
+        keep   <- is_seed OR (unbal_scores > 0.0)
+
+        # non-seed 후보는 "의심스러운 seed 사이트(score <= 0)가 포함된 병합 locus 구간" 내에서만 유지
+        FOR (seqid, strand):
+            suspect_pos <- tx_pos[is_seed AND scores <= 0.0]
+            in_suspect  <- suspect_pos를 포함하는 merged_by_ss 구간 내의 위치 마스크
+            final_keep  <- is_seed OR (keep AND in_suspect)
+            final_keep에 해당하는 위치들을 CandidateSite로 수집
+
+    RETURN sorted(all CandidateSites by seqid, strand, tx_start, role)
+
+
+--------------------------------------------------------------------------------
+3. Stop Codon 인덱싱 (surfboard/sites.py :: stop_positions_by_mod)
+--------------------------------------------------------------------------------
+FUNCTION stop_positions_by_mod(tx_seqs):
+    FOR (seqid, strand), tx IN tx_seqs:
+        TAA, TAG, TGA가 나타나는 1-based 위치 pos 탐색
+        stops_map[seqid, strand] <- (pos[pos%3 == 0], pos[pos%3 == 1], pos[pos%3 == 2])
+    RETURN stops_map
+
+
+--------------------------------------------------------------------------------
+4. Alternative Splicing 체인 탐색 (surfboard/chains.py :: build_alt_chains, _solve_locus)
+--------------------------------------------------------------------------------
+FUNCTION build_alt_chains(loci, candidates, valid_pairs, intron_lens, tx_seqs, stops_map, workers):
+    min_intron_len <- min(intron_lens)
+    (log_mean, log_std) <- mean, std of log(intron_lens)
+    # intron_len_ll(L) = -0.5 * ((log(L) - log_mean) / log_std)^2
+
+    PARALLEL FOR locus IN loci (ThreadPoolExecutor, workers):
+        locus 구간 [tx_start, tx_end] 내의 donor / acceptor 후보 추출
+        CALL _solve_locus(...)
+
+FUNCTION _solve_locus(locus, donors, acceptors, ...):
+    # Intron 점수: donor.score + acceptor.score + intron_len_ll(intron_len)
+    # Chain 점수:  포함된 모든 intron 점수의 평균
+    baseline_mean <- max(0.0, max(score_chain(c, strict=False) for c in locus.seed_chains))
+
+    # [4-1] Splice Graph 구성
+    - Intron 간선 (d -> a): a > d+1, intron_len >= min_intron_len, (d.motif, a.motif) in valid_pairs
+    - Exon 간선   (a -> d, phase p -> next_p):
+        exon = [a+2, d-1] 구간 내 phase p 기준 internal stop codon이 없을 때만 연결
+        next_p = (p + exon_len) % 3
+
+    # [4-2] Forward DP (start -> donor/acceptor, phase 0/1/2)
+    초기화: locus.starts의 각 start_pos에서 internal stop 없이 도달 가능한 첫 donor(di)에
+            fwd_d[di][p] = d_sc[di] 기록
+    좌표 오름차순(events) 순회:
+        - donor(di):    a -> d 전이, fwd_d[di][next_p] = max(fwd_a[ai][p] + d_sc[di])
+        - acceptor(ai): d -> a 전이 (split stop codon 배제),
+                        fwd_a[ai][p] = max(fwd_d[di][p] + a_sc[ai] + intron_ll)
+
+    # [4-3] Backward DP (donor/acceptor -> in-frame stop codon, phase 0/1/2)
+    초기화: 각 acceptor(ai)와 phase p에 대해 exon_start 이후 가장 가까운 in-frame stop codon 탐색
+            존재하면 bwd_a[ai][p] = 0.0, 종료 좌표 = stop_pos + 2
+    좌표 내림차순(reversed events) 순회:
+        - donor(di):    d -> a 전이 (split stop codon 배제),
+                        bwd_d[di][p] = max(a_sc[ai] + intron_ll + bwd_a[ai][p])
+        - acceptor(ai): a -> d 전이,
+                        bwd_a[ai][p] = max(d_sc[di] + bwd_d[di][next_p])
+
+    # [4-4] 후보 1: 신규 Non-seed 사이트를 통과하는 최적 체인 복원
+    FOR site IN (donors + acceptors) WHERE NOT site.is_seed:
+        best_p <- argmax_p (fwd[site][p] + bwd[site][p])
+        (chain, mean_sc) <- fwd_prev / bwd_next 역추적으로 전체 exon 체인 복원
+                            (체인 내 모든 donor/acceptor score > 0 확인)
+        IF chain not in locus.seed_chains
+           AND mean_sc > baseline_mean
+           AND beats_replaced(chain):   # 기존 seed_chain 대비 교체된 intron 평균 점수 상승
+            found[chain] <- max(found[chain], mean_sc)
+
+    # [4-5] 후보 2: Exon Skipping (seed_chain의 내부 exon 제거)
+    FOR seed_chain IN locus.seed_chains (exon 수 >= 3):
+        FOR 내부 exon[idx]:
+            IF exon_len % 3 == 0 AND NOT _is_split_stop(prev_end, next_start, phase):
+                new_sc <- intron_score(prev_end, next_start, strict=True)
+                old_sc <- max(intron_score(prev_end, ex_a), intron_score(ex_b, next_start))
+                IF new_sc > old_sc:
+                    skipped <- seed_chain에서 exon[idx] 제거
+                    IF skipped not in seed_chains AND score_chain(skipped) > baseline_mean:
+                        found[skipped] <- max(found[skipped], score_chain(skipped))
+
+    # [4-6] 후보 3: Intron Retention (seed_chain의 인접 두 exon 병합)
+    FOR seed_chain IN locus.seed_chains (exon 수 >= 2):
+        FOR 인접한 (exon[idx], exon[idx+1]):
+            IF intron_len % 3 == 0
+               AND donor.score <= 0 AND acceptor.score <= 0
+               AND NOT _has_internal_stop(ex_a, nx_b, start_phase):
+                retained <- exon[idx]와 exon[idx+1]을 (ex_a, nx_b)로 병합
+                IF retained not in seed_chains AND score > baseline_mean:
+                    found[retained] <- max(found[retained], score)
+
+    RETURN found를 점수 내림차순으로 정렬한 AltChain 리스트
+
+
+--------------------------------------------------------------------------------
+5. 거짓 Seed 제거 및 의심 유전자 판별 (surfboard/sites.py :: prune_false_seed)
+--------------------------------------------------------------------------------
+FUNCTION prune_false_seed(genome, transcripts, tx_seqs, candidates):
+    # 5-mer Coding Markov Model 학습 (Laplace smoothing=1)
+    #   counts[1..3, ctx, base]: seed CDS의 codon frame 0, 1, 2별 5-mer 전이 빈도
+    #   counts[0,    ctx, base]: seed CDS로 덮이지 않은 비코딩(background) 영역의 5-mer 빈도
+    log_em <- log(counts / sum(counts, axis=base))
+
+    score_map <- {(seqid, strand, tx_start, role): score for c in candidates if c.is_seed}
+    kept <- []
+    suspect_gids <- {}
+
+    FOR tr IN transcripts:
+        IF tr에 CDS가 없거나 strand가 +/-가 아님:
+            kept.append(tr)
+            CONTINUE
+
+        IF 단일 exon CDS (len(tx_spans) == 1):
+            IF _coding_llr_5mer(tx, cds, log_em) > 0.0:
+                kept.append(tr)
+            # LLR <= 0이면 거짓 단일-exon seed로 간주하여 제거
+        ELSE (다중 exon CDS):
+            각 intron의 (donor_score, acceptor_score) 조회
+            IF sum(d + a for d, a in site_vals) > 0.0:
+                kept.append(tr)
+                IF any(d <= 0.0 OR a <= 0.0):
+                    suspect_gids.add(tr.gid)   # 일부 사이트가 의심스러움 -> 대체 후보 대상
+            # 전체 합 <= 0이면 거짓 다중-exon seed로 간주하여 제거
+
+    RETURN (kept or transcripts), suspect_gids
+
+
+--------------------------------------------------------------------------------
+6. 최종 GFF3 레코드 생성 및 출력 (surfboard/annotate.py :: build_output_records)
+--------------------------------------------------------------------------------
+FUNCTION build_output_records(kept_transcripts, alt_chains, genome, suspect_gids):
+    # [6-1] AltChain 검증
+    valid_alts <- []
+    alt_gids   <- {}
+    FOR alt IN alt_chains:
+        cds <- alt.tx_spans를 genomic 좌표로 변환 및 정렬
+        IF _validate_cds(cds):   # 비겹침, 길이>=6, 3의 배수, 내부 stop codon 없음
+            valid_alts.append((alt, strand, cds))
+            alt_gids.add(alt.gene_id)
+
+    # 의심 유전자(suspect_gids) 중 유효한 alt 체인이 생성된 유전자는 seed를 alt로 교체
+    replaced <- suspect_gids INTERSECT alt_gids
+
+    # [6-2] 모델 병합 및 중복 제거
+    models <- []
+    seen_chains <- {}
+
+    FOR tr IN kept_transcripts:
+        IF tr.gid in replaced:
+            CONTINUE   # 의심 seed 제거 (유효한 alt로 대체됨)
+        models.append(Model(tr, source="seed"))
+        seen_chains.add((seqid, strand, cds or exons))
+
+    FOR (alt, strand, cds) IN valid_alts:
+        IF (seqid, strand, cds) in seen_chains:
+            CONTINUE
+        seen_chains.add((seqid, strand, cds))
+        models.append(Model(
+            alt, tid=f"{gene_id}.alt_{k}",
+            exons=merge(cds + utr5 + utr3), source="surfboard"
+        ))
+
+    # [6-3] 유전자별 GFF3 계층 레코드 생성
+    models를 (seqid, strand, gid)로 그룹화
+    FOR gene_group:
+        gene 레코드 생성 (min exon start ~ max exon end)
+        FOR model IN gene_group:
+            mRNA 레코드 생성
+            exon, five_prime_UTR, CDS (phase 계산 포함), three_prime_UTR 레코드 생성
+
+    records를 (seqid, start, end, FEATURE_ORDER, strand, ID) 순으로 정렬
+    RETURN records
