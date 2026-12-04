@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -68,12 +69,10 @@ def extract_seed_info(
 ) -> tuple[
     set[tuple[str, int, int, str, str]],
     set[tuple[str, str]],
-    list[int],
     dict[tuple[str, int], list[Span]],
 ]:
     seed_sites: set[tuple[str, int, int, str, str]] = set()
     valid_pairs: set[tuple[str, str]] = set()
-    intron_lens: list[int] = []
     spans_by_ss: dict[tuple[str, int], list[Span]] = defaultdict(list)
 
     for tr in transcripts:
@@ -96,10 +95,9 @@ def extract_seed_info(
                 seed_sites.add((tr.seqid, strand, d_pos, "donor", d_motif))
                 seed_sites.add((tr.seqid, strand, a_pos, "acceptor", a_motif))
                 valid_pairs.add((d_motif, a_motif))
-                intron_lens.append(right - left - 1)
 
     merged_by_ss = {k: merge(v) for k, v in spans_by_ss.items()}
-    return seed_sites, valid_pairs, intron_lens, merged_by_ss
+    return seed_sites, valid_pairs, merged_by_ss
 
 
 def _slice_cwt_with_energy(
@@ -120,31 +118,25 @@ def _slice_cwt_with_energy(
     return np.hstack((base, energy, d_energy))
 
 
-def _fit_and_score_oof(
-    x_tr: np.ndarray,
-    y_tr: np.ndarray,
-    x_ev: np.ndarray,
-    y_ev: np.ndarray,
+def _fit_and_score(
+    features: np.ndarray,
+    is_seed: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    n_pos = int(y_tr.sum())
-    if n_pos < 2 or len(y_tr) - n_pos < 2:
-        return y_ev.copy(), np.zeros(len(y_ev), dtype=np.float64)
-    mu = x_tr.mean(axis=0)
-    sd = x_tr.std(axis=0)
+    n_pos = int(is_seed.sum())
+    n_neg = len(is_seed) - n_pos
+    if n_pos < 2 or n_neg < 2:
+        return is_seed.copy(), np.zeros(len(is_seed), dtype=np.float64)
+    x = features.astype(np.float64)
+    mu = x.mean(axis=0)
+    sd = x.std(axis=0)
     sd[sd == 0.0] = 1.0
-    z_tr = (x_tr - mu) / sd
-    z_ev = (x_ev - mu) / sd
-
-    clf_bal = LogisticRegression(class_weight="balanced", solver="newton-cholesky")
-    clf_bal.fit(z_tr, y_tr)
-    bal_sc = clf_bal.decision_function(z_ev)
-
-    clf_unbal = LogisticRegression(solver="newton-cholesky")
-    clf_unbal.fit(z_tr, y_tr)
-    unbal_sc = clf_unbal.decision_function(z_ev)
-
-    scores = np.where(y_ev, bal_sc, unbal_sc)
-    return y_ev | (unbal_sc > 0.0), scores
+    z = (x - mu) / sd
+    clf = LogisticRegression(solver="newton-cholesky")
+    clf.fit(z, is_seed)
+    post = clf.decision_function(z)
+    llr = post - math.log(float(n_pos) / float(n_neg))
+    scores = np.where(is_seed, llr, post)
+    return is_seed | (post > 0.0), scores
 
 
 def build_candidates(
@@ -218,10 +210,7 @@ def build_candidates(
 
     def process_role_motif(rm: tuple[str, str]) -> list[CandidateSite]:
         role, motif = rm
-        by_st: dict[int, list[tuple[str, np.ndarray, np.ndarray, np.ndarray]]] = {
-            0: [],
-            1: [],
-        }
+        rows: list[tuple[str, int, np.ndarray, np.ndarray, np.ndarray]] = []
         for seqid in seqids:
             seq_map = per_seq[seqid]
             for strand in (0, 1):
@@ -237,36 +226,33 @@ def build_candidates(
                     dtype=bool,
                     count=len(tx_pos),
                 )
-                by_st[strand].append((seqid, tx_pos, feats, is_sd))
+                rows.append((seqid, strand, tx_pos, feats, is_sd))
 
+        if not rows:
+            return []
+        keep, scores = _fit_and_score(
+            np.concatenate([x[3] for x in rows]),
+            np.concatenate([x[4] for x in rows]),
+        )
         result: list[CandidateSite] = []
-        for ev_st in (0, 1):
-            if not by_st[ev_st]:
-                continue
-            tr_st = 1 - ev_st if by_st[1 - ev_st] else ev_st
-            x_tr = np.concatenate([x[2] for x in by_st[tr_st]]).astype(np.float64)
-            y_tr = np.concatenate([x[3] for x in by_st[tr_st]])
-            x_ev = np.concatenate([x[2] for x in by_st[ev_st]]).astype(np.float64)
-            y_ev = np.concatenate([x[3] for x in by_st[ev_st]])
-            keep, scores = _fit_and_score_oof(x_tr, y_tr, x_ev, y_ev)
-            offset = 0
-            for seqid, tx_pos, _, is_sd in by_st[ev_st]:
-                size = len(tx_pos)
-                k_sub = keep[offset : offset + size]
-                s_sub = scores[offset : offset + size]
-                for idx in np.flatnonzero(k_sub):
-                    result.append(
-                        CandidateSite(
-                            seqid,
-                            ev_st,
-                            int(tx_pos[idx]),
-                            role,
-                            motif,
-                            float(s_sub[idx]),
-                            bool(is_sd[idx]),
-                        )
+        offset = 0
+        for seqid, strand, tx_pos, _, is_sd in rows:
+            size = len(tx_pos)
+            k_sub = keep[offset : offset + size]
+            s_sub = scores[offset : offset + size]
+            for idx in np.flatnonzero(k_sub):
+                result.append(
+                    CandidateSite(
+                        seqid,
+                        strand,
+                        int(tx_pos[idx]),
+                        role,
+                        motif,
+                        float(s_sub[idx]),
+                        bool(is_sd[idx]),
                     )
-                offset += size
+                )
+            offset += size
         return result
 
     with ThreadPoolExecutor(max_workers=workers) as pool:

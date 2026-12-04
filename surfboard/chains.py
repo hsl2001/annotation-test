@@ -25,11 +25,9 @@ def correct_transcripts(
     transcripts: list[Transcript],
     candidates: list[CandidateSite],
     valid_pairs: set[tuple[str, str]],
-    intron_lens: list[int],
     tx_seqs: dict[tuple[str, int], np.ndarray],
     workers: int,
 ) -> list[Transcript]:
-    min_intron = min(intron_lens, default=4)
     donors_by_ss: dict[tuple[str, int], list[CandidateSite]] = defaultdict(list)
     accs_by_ss: dict[tuple[str, int], list[CandidateSite]] = defaultdict(list)
     seed_score: dict[tuple[str, int, int, str], float] = {}
@@ -87,9 +85,8 @@ def correct_transcripts(
                         if a.score <= 0.0:
                             continue
                         na2 = a.tx_start + 2
-                        ilen = na2 - nb1 - 1
                         if (
-                            ilen < min_intron
+                            a.tx_start <= d.tx_start + 1
                             or (d.motif, a.motif) not in valid_pairs
                             or ((nb1 - b1) - (na2 - a2)) % 3 != 0
                         ):

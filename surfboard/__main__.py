@@ -27,14 +27,12 @@ def run(args: argparse.Namespace) -> None:
         if transcript.seqid not in genome:
             raise ValueError(f"seed seqid {transcript.seqid!r} is absent from FASTA")
     tx_seqs = build_tx_seqs(genome)
-    seed_sites, valid_pairs, intron_lens, merged_by_ss = extract_seed_info(
-        transcripts, tx_seqs
-    )
+    seed_sites, valid_pairs, merged_by_ss = extract_seed_info(transcripts, tx_seqs)
     candidates = build_candidates(
         genome, tx_seqs, seed_sites, merged_by_ss, args.workers
     )
     corrected = correct_transcripts(
-        transcripts, candidates, valid_pairs, intron_lens, tx_seqs, args.workers
+        transcripts, candidates, valid_pairs, tx_seqs, args.workers
     )
     records = build_output_records(corrected)
     write_gff3(

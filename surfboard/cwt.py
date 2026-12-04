@@ -8,7 +8,7 @@ from scipy.fft import fft, ifft, next_fast_len
 
 from surfboard.seq import revcomp
 
-PERIODS = (2, 3)
+PERIODS = (2,3,)
 W0 = 6.0
 MORLET_LIMIT = 8.0
 NODES = np.array(
