@@ -22,8 +22,7 @@ from matplotlib.patches import Rectangle
 from numpy.typing import NDArray
 from scipy.fft import fft, ifft, next_fast_len
 
-from surfboard.cwt import build_kernel
-from surfboard.seq import open_text, read_fasta
+from cwt_plot import build_kernel, open_text, read_fasta
 
 matplotlib.use("Agg")
 plt.rcParams["svg.fonttype"] = "none"
